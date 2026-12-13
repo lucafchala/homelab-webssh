@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { Fingerprint, KeyRound, LogOut, ShieldCheck, TerminalSquare } from 'lucide-preact';
-import { api, ApiError } from '../api';
-import { authPhase, loadMe, loginBanner, me } from '../state';
+import { api, ApiError, withReauth } from '../api';
+import { authPhase, loadMe, loginBanner, me, promptDialog } from '../state';
 import { CopyButton } from './common';
 
 function Logo() {
@@ -305,6 +305,12 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
+/** Ask for the account password before adding a second factor on an older session. */
+export async function askPassword(): Promise<string | null> {
+  const r = await promptDialog({ title: 'Confirm it is you', message: 'Enter your password to add a second factor.', fields: [{ name: 'password', label: 'Password', type: 'password', required: true }] });
+  return r?.password || null;
+}
+
 export function SecondFactorSetup({ onDone }: { onDone?: () => void }) {
   const [setup, setSetup] = useState<{ secret: string; qr: string; uri: string } | null>(null);
   const [code, setCode] = useState('');
@@ -315,7 +321,8 @@ export function SecondFactorSetup({ onDone }: { onDone?: () => void }) {
   const startTotp = async () => {
     setError('');
     try {
-      setSetup(await api.post('/api/me/totp/setup'));
+      const s = await withReauth((extra) => api.post<{ secret: string; qr: string; uri: string }>('/api/me/totp/setup', extra), askPassword);
+      if (s) setSetup(s);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -334,7 +341,8 @@ export function SecondFactorSetup({ onDone }: { onDone?: () => void }) {
     setError('');
     setBusy(true);
     try {
-      const opts = await api.post<any>('/api/me/passkeys/options');
+      const opts = await withReauth((extra) => api.post<any>('/api/me/passkeys/options', extra), askPassword);
+      if (!opts) return;
       const response = await startRegistration({ optionsJSON: opts });
       await api.post('/api/me/passkeys/verify', { response, name: guessDeviceName() });
       await loadMe();

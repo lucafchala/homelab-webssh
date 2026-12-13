@@ -143,3 +143,22 @@ export async function streamSse(path: string, body: unknown, onEvent: (e: any) =
     }
   }
 }
+
+/**
+ * Run a call that may need the account password ("sudo mode", code
+ * REAUTH_REQUIRED). First try without it; if the server asks, prompt once and
+ * retry with { password }. Returns null when the person cancels the prompt.
+ */
+export async function withReauth<T>(
+  call: (extra: { password?: string }) => Promise<T>,
+  ask: () => Promise<string | null>,
+): Promise<T | null> {
+  try {
+    return await call({});
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.code !== 'REAUTH_REQUIRED') throw err;
+    const password = await ask();
+    if (!password) return null;
+    return await call({ password });
+  }
+}
