@@ -1,4 +1,5 @@
 import type { AiAssistantMessage, AiConfig, AiMessage, AiToolCall, StreamRequest } from './types.js';
+import { wrapCommandOutput } from './prompts.js';
 
 /**
  * Minimal client for OpenAI-compatible chat completions with streaming + tools.
@@ -13,7 +14,7 @@ export function toOpenAiMessages(system: string, messages: AiMessage[]): OaiMess
   const out: OaiMessage[] = [{ role: 'system', content: system }];
   for (const m of messages) {
     if (m.role === 'user') out.push({ role: 'user', content: m.content });
-    else if (m.role === 'tool') out.push({ role: 'tool', tool_call_id: m.toolCallId, content: m.content });
+    else if (m.role === 'tool') out.push({ role: 'tool', tool_call_id: m.toolCallId, content: wrapCommandOutput(m.content) });
     else
       out.push({
         role: 'assistant',

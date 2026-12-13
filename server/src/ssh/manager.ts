@@ -236,10 +236,13 @@ export class SshManager {
     let sock: ClientChannel | undefined;
     let target = host.hostname;
     if (host.jump_host_id) {
+      // The allowlist applies to the final target too, not only to direct connections. With an allowlist set,
+      // the target is checked (and connected to) by address, so a name must resolve here, or be an IP.
+      const hop = await this.resolveTarget(host);
       interaction.status?.(`Connecting via jump host…`);
       parent = await this.lease(userId, host.jump_host_id, interaction, depth + 1, chain);
       try {
-        sock = await this.forwardOut(parent.conn, host.hostname, host.port);
+        sock = await this.forwardOut(parent.conn, hop, host.port);
       } catch (err) {
         parent.release();
         throw err;

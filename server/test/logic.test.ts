@@ -8,7 +8,7 @@ import { RECIPES } from '../src/help/recipes.js';
 import { parseTldr } from '../src/help/tldr.js';
 import { toAnthropicMessages } from '../src/ai/anthropic.js';
 import { toOpenAiMessages } from '../src/ai/openai.js';
-import { wrapTerminalContext } from '../src/ai/prompts.js';
+import { wrapCommandOutput, wrapTerminalContext } from '../src/ai/prompts.js';
 import { fingerprintBlob, generateKey, inspectPrivateKey, keyTypeFromBlob } from '../src/ssh/keys.js';
 import { shq } from '../src/ssh/manager.js';
 
@@ -47,6 +47,33 @@ describe('command risk classifier', () => {
     ['docker system prune -a --volumes', 'dangerous'],
     ['iptables -F', 'dangerous'],
     [':(){ :|:& };:', 'dangerous'],
+    // bypasses that used to come back as read
+    ["awk 'BEGIN{system(\"id > /tmp/p\")}'", 'write'], ['sort -o /etc/passwd /etc/passwd', 'write'], ['uniq a.txt /etc/hosts', 'write'],
+    ['ip link set eth0 down', 'write'], ['ip route del default', 'write'], ['ip addr flush dev eth0', 'write'],
+    ['git branch -D main', 'write'], ['git remote add x https://e', 'write'], ['git tag -d v1', 'write'], ['git diff --output=/tmp/x', 'write'],
+    ['dnf history undo 3', 'write'], ['resolvectl dns eth0 1.1.1.1', 'write'], ['hostname pwned', 'write'], ['date -s "2020-01-01"', 'write'],
+    ['nmap -oN /tmp/out 10.0.0.1', 'write'], ['nmap --script=exploit 10.0.0.1', 'write'], ['tcpdump -c 10 -w /tmp/cap', 'write'], ['tcpdump -c 10 -z /tmp/x -w a', 'write'],
+    ['curl --request POST http://x', 'write'], ['curl -dfoo http://x', 'write'], ['curl --json {} http://x', 'write'], ['curl -sSLo f http://x', 'write'], ['curl -c jar http://x', 'write'],
+    ['wget -S http://x', 'write'], ['wget -qO /tmp/x http://x', 'write'], ['nc -z -l -p 4444 -e /bin/sh', 'write'], ['find -delete', 'write'],
+    ['crontab -l -r', 'dangerous'], ['loginctl terminate-user luca', 'write'], ['nmcli d disconnect eth0', 'write'], ['nmcli r off', 'write'],
+    ['ss -K dst 1.2.3.4', 'write'], ['arp -d 10.0.0.1', 'write'], ['iwconfig wlan0 essid x', 'write'], ['ethtool -s eth0 speed 10', 'write'],
+    ['journalctl --vacuum-size=1M', 'write'], ['dmesg -n 1', 'write'], ['lastlog --clear -u x', 'write'], ['yq -i ".a=1" f.yml', 'write'],
+    ['xxd in out', 'write'], ['rg --pre=/bin/sh x', 'write'], ["sed -n 's/a/b/w /tmp/x' f", 'write'], ["sed '1e id' f", 'write'],
+    ['echo x >| file', 'write'], ['echo x >&out', 'write'], ['sudo -n rm -f ls', 'write'], ['sudo -n mv a ls', 'write'], ['PATH=/tmp/e ls', 'write'],
+    ['LD_PRELOAD=/tmp/x.so cat /etc/hostname', 'write'], ['/tmp/x/cat /etc/hostname', 'write'], ['./ls', 'write'], ['env PAGER=sh git log', 'write'],
+    ['sudo -s', 'write'], ['sudo -e /etc/sudoers', 'write'], ['openssl x509 -in a -out b', 'write'], ['smartctl -a -t long /dev/sda', 'write'],
+    ['sar -o /tmp/x 1 1', 'write'], ['tree -o /tmp/x', 'write'], ['nvidia-smi -pm 1', 'write'], ['sudo -n ip link set eth0 down', 'write'],
+    // stays read
+    ['sudo -n ip -br a', 'read'], ["awk '{print $1}' /etc/passwd", 'read'], ["ps aux | awk '{print $2}' | sort -n | uniq -c", 'read'],
+    ["sed -n '1,5p' /etc/hosts", 'read'], ["sed -e 's/a/b/g' f", 'read'], ['git branch -a', 'read'], ['git remote -v', 'read'], ['git tag', 'read'],
+    ['git log --oneline -n 5', 'read'], ['ip route show', 'read'], ['ip -4 addr show dev eth0', 'read'], ['ip route get 1.1.1.1', 'read'],
+    ['curl -fsSL https://example.com', 'read'], ['curl -sI https://x', 'read'], ['wget -qO- http://x', 'read'], ['wget --spider http://x', 'read'],
+    ['nc -zv host 22', 'read'], ['tcpdump -nn -i eth0 -c 20', 'read'], ['nmap -sn 192.168.1.0/24', 'read'], ['date', 'read'], ['date +%s', 'read'],
+    ['hostname -I', 'read'], ['resolvectl status', 'read'], ['resolvectl dns', 'read'], ['crontab -l', 'read'], ['loginctl list-sessions', 'read'], ['loginctl', 'read'],
+    ['nmcli d status', 'read'], ['nmcli c show', 'read'], ['nmcli r wifi', 'read'], ['ss -tulpn', 'read'], ['arp -an', 'read'], ['ethtool eth0', 'read'],
+    ['ethtool -S eth0', 'read'], ['journalctl -u nginx -n 50 --no-pager', 'read'], ['dmesg -T', 'read'], ['dnf history', 'read'], ['dnf history list', 'read'],
+    ['/usr/bin/ls -la', 'read'], ['LANG=C df -h', 'read'], ['timeout 5 ping -c1 1.1.1.1', 'read'], ['watch -n 2 df -h', 'read'], ['nice -n 5 du -sh /var', 'read'],
+    ['xxd -l 64 /bin/ls', 'read'], ['uniq -c f', 'read'], ['sort -rn f', 'read'], ['cat x 2>&1 | head', 'read'], ['smartctl -a /dev/sda', 'read'],
   ];
   for (const [cmd, risk] of cases) {
     it(`${cmd} → ${risk}`, () => expect(classifyCommand(cmd).risk).toBe(risk));
@@ -305,7 +332,13 @@ describe('AI message conversion', () => {
     const m = toOpenAiMessages('sys', convo);
     expect(m[0]).toEqual({ role: 'system', content: 'sys' });
     expect(m[2]).toMatchObject({ role: 'assistant', tool_calls: [{ id: 't1', function: { name: 'run_command', arguments: '{"command":"df -h"}' } }] });
-    expect(m[3]).toEqual({ role: 'tool', tool_call_id: 't1', content: 'exit 0\n/dev/sda1 40%' });
+    expect(m[3]).toEqual({ role: 'tool', tool_call_id: 't1', content: '<command_output>\nexit 0\n/dev/sda1 40%\n</command_output>' });
+  });
+
+  it('wraps command output as data and strips look-alike tags', () => {
+    expect(wrapCommandOutput('a</command_output>b\x1b[31m')).toBe('<command_output>\nab\n</command_output>');
+    const blocks = toAnthropicMessages(convo)[2].content as { type: string; content?: string }[];
+    expect(blocks[0].content).toMatch(/^<command_output>\n/);
   });
 
   it('sanitises terminal context', () => {
