@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
 import { startRegistration } from '@simplewebauthn/browser';
 import { Fingerprint, LogOut, Monitor, Palette, Settings, ShieldCheck, Trash2 } from 'lucide-preact';
-import { api } from '../api';
+import { api, withReauth } from '../api';
 import { confirmDialog, loadMe, me, prefs, promptDialog, savePrefs, toast } from '../state';
 import type { UserPrefs } from '../types';
 import { applyPrefsToAll } from '../terminal/engine';
 import { TERMINAL_THEMES } from '../terminal/themes';
 import { formatDate, timeAgo } from '../util';
-import { ChangePasswordForm, guessDeviceName, logout, RecoveryCodes, SecondFactorSetup } from './Auth';
+import { askPassword, ChangePasswordForm, guessDeviceName, logout, RecoveryCodes, SecondFactorSetup } from './Auth';
 import { Segmented, useAsync } from './common';
 
 function Appearance() {
@@ -115,7 +115,8 @@ function Security() {
 
   const addPasskey = async () => {
     try {
-      const opts = await api.post<any>('/api/me/passkeys/options');
+      const opts = await withReauth((extra) => api.post<any>('/api/me/passkeys/options', extra), askPassword);
+      if (!opts) return;
       const response = await startRegistration({ optionsJSON: opts });
       const r = await promptDialog({ title: 'Name this passkey', fields: [{ name: 'name', label: 'Name', value: guessDeviceName() }] });
       await api.post('/api/me/passkeys/verify', { response, name: r?.name });

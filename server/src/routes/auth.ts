@@ -34,6 +34,24 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
   /** TOTP secrets awaiting confirmation, keyed by user id. */
   const pendingTotp = new TtlMap<string>(10 * 60_000);
 
+  /**
+   * "Sudo mode" for adding a second factor. A session that signed in within
+   * REAUTH_WINDOW_MS (password + 2FA, or a passkey) may enrol right away, which
+   * covers the forced first-login setup. An older session must send the
+   * account password, so a stolen cookie or an unlocked laptop can't plant a
+   * passkey or swap the TOTP secret and keep access after a password change.
+   * 403 (not 401) so the client asks for the password instead of signing out.
+   */
+  const REAUTH_WINDOW_MS = 10 * 60_000;
+  const requireRecentAuth = async (req: FastifyRequest, what: string) => {
+    const { user, session } = req.auth!;
+    if (Date.now() - session.created_at <= REAUTH_WINDOW_MS) return;
+    const password = (req.body as { password?: unknown } | null)?.password;
+    if (typeof password === 'string' && password.length > 0 && password.length <= 1024 && (await verifyPassword(password, user.password_hash))) return;
+    audit.write({ ...actor(req), action: what, success: false, details: { reason: 'reauth_required' } });
+    throw new HttpError(403, typeof password === 'string' && password ? 'Password is incorrect' : 'Confirm with your password to continue', 'REAUTH_REQUIRED');
+  };
+
   const rp = { rpName: 'WebSSH', rpID: config.rpId, origin: config.publicUrl };
 
   function issueFullSession(reply: FastifyReply, req: FastifyRequest, user: UserRow) {
@@ -320,7 +338,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
   });
 
   // ------------------------------------------------------------------ TOTP enrolment
-  app.post('/api/me/totp/setup', { preHandler: guards.account }, async (req) => {
+  app.post('/api/me/totp/setup', { preHandler: guards.account, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    await requireRecentAuth(req, 'auth.totp_enable');
     const { user } = req.auth!;
     const secret = generateTotpSecret();
     pendingTotp.set(user.id, secret);
@@ -383,7 +402,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     })),
   );
 
-  app.post('/api/me/passkeys/options', { preHandler: guards.account }, async (req) => {
+  app.post('/api/me/passkeys/options', { preHandler: guards.account, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    await requireRecentAuth(req, 'auth.passkey_add');
     const { user, session } = req.auth!;
     const existing = Passkeys.byUser(db, user.id);
     const options = await generateRegistrationOptions({

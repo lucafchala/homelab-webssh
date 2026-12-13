@@ -118,6 +118,20 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     expect((await c().refreshCsrf()).json.needs2faSetup).toBe(false);
   });
 
+  it('an older session must confirm the password before adding a second factor', async () => {
+    // Age every session past the 10-minute window.
+    ctx.db.run('UPDATE sessions SET created_at = created_at - ?', 11 * 60_000);
+    const none = await c().post('/api/me/passkeys/options', {});
+    expect(none.status).toBe(403);
+    expect(none.json.code).toBe('REAUTH_REQUIRED');
+    const wrong = await c().post('/api/me/totp/setup', { password: 'nope-nope-nope' });
+    expect(wrong.status).toBe(403);
+    expect(wrong.json.code).toBe('REAUTH_REQUIRED');
+    const ok = await c().post('/api/me/passkeys/options', { password: PASSWORD });
+    expect(ok.status).toBe(200);
+    expect(ok.json.challenge).toBeTruthy();
+  });
+
   it('login needs password + TOTP; recovery codes are single use', async () => {
     const fresh = new Client(base);
     expect((await fresh.post('/api/auth/login', { username: 'admin', password: 'nope-nope-nope' })).status).toBe(401);
