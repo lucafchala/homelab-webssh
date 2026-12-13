@@ -8,6 +8,7 @@ import type {
   BetaToolResultBlockParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { AiAssistantMessage, AiConfig, AiMessage, AiToolCall, StreamRequest } from './types.js';
+import { wrapCommandOutput } from './prompts.js';
 
 /** Models that run adaptive thinking (Claude 4.6 and later). Older ones get no thinking config. */
 function supportsAdaptiveThinking(model: string): boolean {
@@ -42,7 +43,7 @@ export function toAnthropicMessages(messages: AiMessage[]): BetaMessageParam[] {
     if (m.role === 'user') {
       pushUserBlocks([{ type: 'text', text: m.content || '(empty)' }]);
     } else if (m.role === 'tool') {
-      const block: BetaToolResultBlockParam = { type: 'tool_result', tool_use_id: m.toolCallId, content: m.content, is_error: m.isError || undefined };
+      const block: BetaToolResultBlockParam = { type: 'tool_result', tool_use_id: m.toolCallId, content: wrapCommandOutput(m.content), is_error: m.isError || undefined };
       pushUserBlocks([block]);
     } else if (m.raw?.provider === 'anthropic' && Array.isArray(m.raw.content)) {
       // Echo the original blocks unchanged (thinking blocks, signatures, fallback blocks …).
