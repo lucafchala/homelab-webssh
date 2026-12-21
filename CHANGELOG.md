@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - Mobile key bar: Ctrl/Alt now also modify the bar's own keys (arrows, Home/End, PgUp/PgDn, Del, F1–F12, Tab) instead of staying armed and hijacking the next typed letter; added a **Shift** key (Shift+Tab = back-tab); modifier buttons expose `aria-pressed`.
+- File manager: the "Empty folder" message spans the whole table again instead of being squeezed into the first column.
 
 ### Changed
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.

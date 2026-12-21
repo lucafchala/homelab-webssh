@@ -187,6 +187,11 @@ p {
   align-items: center;
   justify-content: center;
 }
+/* A flex cell drops out of the table layout and ignores colspan. */
+td.center {
+  display: table-cell;
+  text-align: center;
+}
 .hidden {
   display: none !important;
 }
