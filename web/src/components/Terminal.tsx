@@ -49,7 +49,7 @@ function TabStrip() {
             <X size={13} />
           </button>
           {menu === t.key && (
-            <div class="card" style={{ position: 'fixed', zIndex: 50, marginTop: 60, padding: 4, minWidth: 180 }} onClick={(e) => e.stopPropagation()} onMouseLeave={() => setMenu(null)}>
+            <div class="card" style={{ position: 'fixed', zIndex: 50, marginTop: '60px', padding: '4px', minWidth: '180px' }} onClick={(e) => e.stopPropagation()} onMouseLeave={() => setMenu(null)}>
               <button class="ghost nav-item" onClick={() => (closeTab(t.key, false), setMenu(null))}>
                 Detach (keep running)
               </button>
@@ -169,7 +169,7 @@ function Pane({ t, showTitle }: { t: Tab; showTitle: boolean }) {
       {t.status !== 'ready' && (
         <div class="term-overlay" style={{ background: t.status === 'connecting' ? 'transparent' : undefined, pointerEvents: t.status === 'connecting' ? 'none' : undefined }}>
           {t.status === 'connecting' ? (
-            <div class="card small dim" style={{ position: 'absolute', top: 12, right: 16 }}>
+            <div class="card small dim" style={{ position: 'absolute', top: '12px', right: '16px' }}>
               <span class="spinner" /> {t.message ?? 'Connecting…'}
             </div>
           ) : t.status === 'reconnecting' ? (
@@ -496,7 +496,8 @@ export function TerminalPrompts() {
           <label key={i}>
             {pr.prompt}
             <input
-              type={pr.echo ? 'text' : 'password'}
+              // Preact 11 types inputs as a union per `type`; a dynamic one needs narrowing.
+              type={(pr.echo ? 'text' : 'password') as 'text'}
               autoFocus={i === 0}
               value={values[i] ?? ''}
               autoComplete={pr.echo ? 'one-time-code' : 'current-password'}

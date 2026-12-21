@@ -88,6 +88,7 @@ docs/                  install, user guide, Cloudflare, architecture
 
 ## Gotchas
 
+- Preact 11 does **not** add `px` to numeric inline styles: write `style={{ width: '180px' }}`, never `width: 180` (it fails silently). Unitless properties (`flex`, `fontWeight`, `opacity`) stay numeric.
 - `node:sqlite` prints an ExperimentalWarning — scripts pass `--disable-warning=ExperimentalWarning`.
 - The desktop terminal renders with WebGL (canvas) — tests read the screen via `window.__webssh.screen()` (only exposed under `navigator.webdriver`).
 - TOTP codes are single-use per 30 s step (replay protection) — tests must use fresh steps.

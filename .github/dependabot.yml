@@ -9,6 +9,11 @@ updates:
       codemirror: { patterns: ["@codemirror/*", "codemirror"] }
       fastify: { patterns: ["fastify", "@fastify/*"] }
       dev-tooling: { dependency-type: development }
+    ignore:
+      # The types follow the runtime: CI and the Docker image run Node 22, so newer
+      # majors would type-check APIs that don't exist in production. Bump with the image.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
