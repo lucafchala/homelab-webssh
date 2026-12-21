@@ -74,8 +74,8 @@ export function HostList({ onPick }: { onPick?: () => void }) {
     <>
       <div class="search row">
         <div class="grow" style={{ position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: 9, top: 10, color: 'var(--text-faint)' }} />
-          <input placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: 28 }} />
+          <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
+          <input placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
         </div>
         {me.value?.features.allowUserHosts && (
           <button class="icon" title="Add host" onClick={() => (editingHost.value = 'new')}>
@@ -112,7 +112,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
                 >
                   <span class="host-color" style={{ background: h.color || 'transparent' }} />
                   <div class="grow">
-                    <div class="name truncate row" style={{ gap: 6 }}>
+                    <div class="name truncate row" style={{ gap: '6px' }}>
                       {h.name}
                       {openCount(h.id) > 0 && <span class="dot green" title={`${openCount(h.id)} open`} />}
                       {h.shared && <Share2 size={11} class="faint" />}
@@ -151,7 +151,7 @@ export function HostsPage() {
         <h1>
           <Server size={22} /> Hosts
         </h1>
-        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: 200 }} />
+        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '200px' }} />
         {me.value?.features.allowUserHosts && (
           <>
             <button onClick={() => (importOpen.value = true)}>
@@ -179,7 +179,7 @@ export function HostsPage() {
                 {h.group && <span class="badge">{h.group}</span>}
               </div>
               <div class="dim small mono truncate mt">{hostLabel(h)}</div>
-              <div class="row wrap small mt" style={{ gap: 4 }}>
+              <div class="row wrap small mt" style={{ gap: '4px' }}>
                 <span class="badge">{h.authType === 'key' ? 'key' : h.authType === 'password' ? 'password' : 'ask'}</span>
                 {h.jumpHostId && <span class="badge purple">via jump</span>}
                 {h.shared && <span class="badge blue">shared</span>}
@@ -461,13 +461,13 @@ export function HostFormModal() {
           </label>
           <label>
             Color
-            <div class="row" style={{ gap: 4 }}>
+            <div class="row" style={{ gap: '4px' }}>
               {COLORS.map((c) => (
                 <button
                   key={c || 'none'}
                   type="button"
                   class={classNames('sm icon', f.color === c && 'active')}
-                  style={{ background: c || 'transparent', width: 26, minWidth: 26 }}
+                  style={{ background: c || 'transparent', width: '26px', minWidth: '26px' }}
                   onClick={() => set({ color: c })}
                   title={c || 'none'}
                 >

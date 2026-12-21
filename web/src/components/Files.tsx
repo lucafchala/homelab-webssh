@@ -26,7 +26,7 @@ const lastPath = new Map<string, string>();
 
 function HostPicker({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
   return (
-    <select value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} style={{ width: 'auto', minWidth: 160 }}>
+    <select value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value)} style={{ width: 'auto', minWidth: '160px' }}>
       <option value="" disabled>
         Choose host…
       </option>
@@ -220,7 +220,7 @@ export function FilesPage() {
             <div class="breadcrumbs grow card" style={{ padding: '2px 6px' }}>
               <button onClick={() => load('/')}>/</button>
               {crumbs.map((c, i) => (
-                <span key={i} class="row" style={{ gap: 2 }}>
+                <span key={i} class="row" style={{ gap: '2px' }}>
                   <button onClick={() => load('/' + crumbs.slice(0, i + 1).join('/'))}>{c}</button>
                   {i < crumbs.length - 1 && <span class="faint">/</span>}
                 </span>
@@ -228,7 +228,7 @@ export function FilesPage() {
               <span class="grow" />
               <CopyButton text={path} />
             </div>
-            <input placeholder="Filter" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} style={{ width: 130 }} />
+            <input placeholder="Filter" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} style={{ width: '130px' }} />
           </div>
           <div class="row wrap mb">
             <button class="primary" onClick={() => fileInput.current?.click()}>
@@ -266,7 +266,7 @@ export function FilesPage() {
           </div>
           {uploads.map((u) => (
             <div key={u.name} class="row small mb">
-              <span class="truncate" style={{ width: 200 }}>
+              <span class="truncate" style={{ width: '200px' }}>
                 {u.name}
               </span>
               <div class="progress grow">
@@ -281,7 +281,7 @@ export function FilesPage() {
               <table class="table">
                 <thead>
                   <tr>
-                    <th style={{ width: 28 }}>
+                    <th style={{ width: '28px' }}>
                       <input
                         type="checkbox"
                         checked={sel.size > 0 && sel.size === entries.length}
@@ -299,7 +299,7 @@ export function FilesPage() {
                 <tbody>
                   {!entries.length && (
                     <tr>
-                      <td colSpan={7} class="dim center" style={{ padding: 24 }}>
+                      <td colSpan={7} class="dim center" style={{ padding: '24px' }}>
                         Empty folder — drop files here to upload
                       </td>
                     </tr>
@@ -401,7 +401,7 @@ export function EditorModal({ hostId, path, onClose }: { hostId: string; path: s
     }
   };
 
-  const saveRef = useRef<() => Promise<void>>();
+  const saveRef = useRef<(() => Promise<void>) | undefined>(undefined);
   const save = async (force = false) => {
     if (!editor.current || !meta) return;
     setSaving(true);
@@ -456,7 +456,7 @@ export function EditorModal({ hostId, path, onClose }: { hostId: string; path: s
     >
       {error && <div class="alert error mb">{error}</div>}
       {meta?.binary && <div class="alert warn">This looks like a binary file — download it instead.</div>}
-      <div ref={hostRef} class="editor-host" style={{ height: 'calc(88vh - 140px)', fontSize: prefs.value.fontSize - 1 }} />
+      <div ref={hostRef} class="editor-host" style={{ height: 'calc(88vh - 140px)', fontSize: `${prefs.value.fontSize - 1}px` }} />
     </Modal>
   );
 }

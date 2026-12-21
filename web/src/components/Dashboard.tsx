@@ -64,7 +64,7 @@ export function DashboardPage() {
         <h1>
           <Gauge size={22} /> Dashboard
         </h1>
-        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} style={{ width: 'auto', minWidth: 160 }}>
+        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} style={{ width: 'auto', minWidth: '160px' }}>
           {hosts.value.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
@@ -211,7 +211,7 @@ function Overview({ hostId }: { hostId: string }) {
           </div>
           <div class="value">{formatDuration(s.uptimeSec)}</div>
           <div class="small faint">{s.usersLoggedIn ?? 0} user session(s)</div>
-          <div class="row wrap mt" style={{ gap: 4 }}>
+          <div class="row wrap mt" style={{ gap: '4px' }}>
             {s.features.map((f) => (
               <span class="badge" key={f}>
                 {f}
@@ -291,7 +291,7 @@ function Overview({ hostId }: { hostId: string }) {
                   <td class="small">{p.user}</td>
                   <td>{p.cpu}</td>
                   <td>{p.mem}</td>
-                  <td class="mono small truncate" style={{ maxWidth: 160 }}>
+                  <td class="mono small truncate" style={{ maxWidth: '160px' }}>
                     {p.command}
                   </td>
                 </tr>
@@ -377,7 +377,7 @@ function Docker({ hostId }: { hostId: string }) {
       <div class="row wrap">
         <span class="badge green">{running} running</span>
         <span class="badge">{list.length - running} stopped</span>
-        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: 180 }} />
+        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '180px' }} />
         <span class="grow" />
         <button
           class="sm"
@@ -402,17 +402,17 @@ function Docker({ hostId }: { hostId: string }) {
             <tbody>
               {cs.map((c) => (
                 <tr key={c.id}>
-                  <td style={{ width: 16 }}>
+                  <td style={{ width: '16px' }}>
                     <span class={classNames('dot', c.state === 'running' ? 'green' : c.state === 'paused' || c.state === 'restarting' ? 'yellow' : 'red')} />
                   </td>
                   <td>
                     <b>{c.name}</b>
-                    <div class="small faint truncate" style={{ maxWidth: 260 }}>
+                    <div class="small faint truncate" style={{ maxWidth: '260px' }}>
                       {c.image}
                     </div>
                   </td>
                   <td class="small dim hide-sm">{c.status}</td>
-                  <td class="small dim hide-sm mono truncate" style={{ maxWidth: 220 }} title={c.ports}>
+                  <td class="small dim hide-sm mono truncate" style={{ maxWidth: '220px' }} title={c.ports}>
                     {c.ports}
                   </td>
                   <td class="small hide-sm nowrap">{stats[c.name] ? `${stats[c.name].cpu} · ${stats[c.name].mem.split('/')[0]}` : ''}</td>
@@ -517,7 +517,7 @@ function Services({ hostId }: { hostId: string }) {
             {f} {f === 'failed' && failed > 0 && <span class="badge red">{failed}</span>}
           </button>
         ))}
-        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: 180 }} />
+        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '180px' }} />
         <button class="sm icon" onClick={load}>
           <RefreshCw size={14} />
         </button>
@@ -536,7 +536,7 @@ function Services({ hostId }: { hostId: string }) {
           <tbody>
             {shown.map((s) => (
               <tr key={s.unit}>
-                <td style={{ width: 16 }}>
+                <td style={{ width: '16px' }}>
                   <span class={classNames('dot', s.active === 'active' ? 'green' : s.active === 'failed' ? 'red' : '')} />
                 </td>
                 <td class="mono small">

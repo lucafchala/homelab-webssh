@@ -28,13 +28,13 @@ function CommandCard({ c }: { c: CommandHelp }) {
         <h3>{c.name}</h3>
         <span class="badge">{c.category}</span>
       </div>
-      <p class="dim" style={{ marginBottom: 6 }}>
+      <p class="dim" style={{ marginBottom: '6px' }}>
         {c.summary}
       </p>
       <code class="small">{c.usage}</code>
       {c.danger && (
         <div class="alert warn small mt row" style={{ alignItems: 'flex-start' }}>
-          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} /> {c.danger}
+          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} /> {c.danger}
         </div>
       )}
       {c.examples.length > 0 && (
@@ -257,13 +257,13 @@ export function HelpPanel() {
   return (
     <div class="col">
       <div style={{ position: 'relative' }}>
-        <Search size={14} style={{ position: 'absolute', left: 9, top: 10, color: 'var(--text-faint)' }} />
+        <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
         <input
           autoFocus
           value={q}
           onInput={(e) => setQ(e.currentTarget.value)}
           placeholder="Command or task… e.g. tar, what is using port 80"
-          style={{ paddingLeft: 28 }}
+          style={{ paddingLeft: '28px' }}
           autoCapitalize="off"
           autoCorrect="off"
         />
@@ -297,7 +297,7 @@ export function HelpPanel() {
                   <summary class="small" style={{ cursor: 'pointer', padding: '3px 0' }}>
                     {cat} <span class="faint">({index.commands.filter((c) => c.category === cat).length})</span>
                   </summary>
-                  <div class="col" style={{ gap: 2, padding: '4px 0 6px 12px' }}>
+                  <div class="col" style={{ gap: '2px', padding: '4px 0 6px 12px' }}>
                     {index.commands
                       .filter((c) => c.category === cat)
                       .map((c) => (
@@ -338,7 +338,7 @@ export function HelpPanel() {
             </div>
           )}
 
-          <div class="card small col" style={{ gap: 6 }}>
+          <div class="card small col" style={{ gap: '6px' }}>
             {(answer.lookupName || answer.command) && (
               <button class="sm" onClick={() => setMan(answer.command?.name.split(' ')[0] ?? answer.lookupName!)} disabled={!activeController()}>
                 <BookOpen size={14} /> Read the manual on {hostById(activeHostId())?.name ?? 'the connected host'}

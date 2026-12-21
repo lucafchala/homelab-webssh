@@ -164,7 +164,7 @@ export function KeysPage() {
                 {k.fingerprint}
               </div>
               <div class="row" style={{ alignItems: 'flex-start' }}>
-                <pre class="mono small grow" style={{ background: 'var(--bg)', padding: 8, borderRadius: 6, wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
+                <pre class="mono small grow" style={{ background: 'var(--bg)', padding: '8px', borderRadius: '6px', wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
                   {k.publicKey}
                 </pre>
                 <CopyButton text={k.publicKey} />

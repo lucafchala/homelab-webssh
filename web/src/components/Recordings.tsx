@@ -114,7 +114,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
           <span class="small mono nowrap">
             {formatDuration(pos)} / {formatDuration(duration)}
           </span>
-          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: 80 }}>
+          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: '80px' }}>
             {[0.5, 1, 2, 4, 8].map((s) => (
               <option key={s} value={s}>
                 {s}×
@@ -125,7 +125,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
       }
     >
       {!loaded && <Spinner label="Loading recording…" />}
-      <div ref={host} style={{ background: getTheme(prefs.value.termTheme).background, padding: 6, borderRadius: 6, overflow: 'auto' }} />
+      <div ref={host} style={{ background: getTheme(prefs.value.termTheme).background, padding: '6px', borderRadius: '6px', overflow: 'auto' }} />
     </Modal>
   );
 }

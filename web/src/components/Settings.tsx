@@ -258,7 +258,7 @@ export function SettingsPage() {
   const m = me.value!;
   const [name, setName] = useState(m.user.displayName);
   return (
-    <div class="page col gap-lg" style={{ maxWidth: 900 }}>
+    <div class="page col gap-lg" style={{ maxWidth: '900px' }}>
       <div class="page-header">
         <h1>
           <Settings size={22} /> Settings
@@ -272,7 +272,7 @@ export function SettingsPage() {
           <b>{m.user.username}</b> <span class="badge">{m.user.role}</span>
           <div class="small faint">Last sign-in {formatDate(m.user.lastLoginAt)}</div>
         </div>
-        <input value={name} onInput={(e) => setName(e.currentTarget.value)} style={{ width: 200 }} placeholder="Display name" />
+        <input value={name} onInput={(e) => setName(e.currentTarget.value)} style={{ width: '200px' }} placeholder="Display name" />
         <button
           onClick={async () => {
             await api.put('/api/me/profile', { displayName: name });

@@ -29,7 +29,7 @@ export function SnippetPicker() {
       {!snippets.value.length && <div class="empty small">No snippets yet — create them on the Snippets page.</div>}
       <div class="col">
         {list.map((s) => (
-          <div key={s.id} class="card row" style={{ padding: 10 }}>
+          <div key={s.id} class="card row" style={{ padding: '10px' }}>
             <div class="grow" style={{ minWidth: 0 }}>
               <b>{s.name}</b>
               <pre class="small mono dim truncate">{s.command}</pre>
@@ -176,7 +176,7 @@ function MultiRun({ s, onClose }: { s: Snippet; onClose: () => void }) {
       <div class="small faint mb">Runs non-interactively over SSH (no TTY). Hosts must have been connected once so their host key is trusted.</div>
       <div class="col">
         {Object.entries(results).map(([id, res]) => (
-          <details key={id} open class="card" style={{ padding: 8 }}>
+          <details key={id} open class="card" style={{ padding: '8px' }}>
             <summary class="row" style={{ cursor: 'pointer' }}>
               <span class={classNames('dot', res.status === 'running' ? 'yellow pulse' : res.status === 'error' || (res.r && res.r.code !== 0) ? 'red' : 'green')} />
               <b>{hosts.value.find((h) => h.id === id)?.name}</b>
@@ -212,8 +212,8 @@ export function SnippetsPage() {
           <Braces size={22} /> Snippets
         </h1>
         <div style={{ position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: 9, top: 10, color: 'var(--text-faint)' }} />
-          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: 28, width: 200 }} />
+          <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
+          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px', width: '200px' }} />
         </div>
         <button class="primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> New snippet
@@ -248,7 +248,7 @@ export function SnippetsPage() {
             <div class="card col" key={s.id}>
               <div class="row between">
                 <b class="truncate">{s.name}</b>
-                <div class="row" style={{ gap: 2 }}>
+                <div class="row" style={{ gap: '2px' }}>
                   {s.shared && <span class="badge blue">shared</span>}
                   {s.owned && (
                     <>
@@ -263,7 +263,7 @@ export function SnippetsPage() {
                 </div>
               </div>
               {s.description && <div class="small dim">{s.description}</div>}
-              <pre class="mono small" style={{ background: 'var(--bg)', padding: 8, borderRadius: 6, maxHeight: 120, overflow: 'auto' }}>
+              <pre class="mono small" style={{ background: 'var(--bg)', padding: '8px', borderRadius: '6px', maxHeight: '120px', overflow: 'auto' }}>
                 {s.command}
               </pre>
               <div class="row wrap">

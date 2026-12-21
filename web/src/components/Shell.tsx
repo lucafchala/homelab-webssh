@@ -62,7 +62,7 @@ function Topbar() {
       <button class="ghost icon show-mobile" onClick={() => (drawerOpen.value = true)} aria-label="Menu">
         <Menu size={18} />
       </button>
-      {v === 'terminal' && tabs.value.length ? <TerminalTopbar /> : <b class="grow" style={{ paddingLeft: 6 }}>{title}</b>}
+      {v === 'terminal' && tabs.value.length ? <TerminalTopbar /> : <b class="grow" style={{ paddingLeft: '6px' }}>{title}</b>}
       <button class="ghost icon" title="Command palette (Ctrl+Shift+K)" onClick={() => (paletteOpen.value = true)}>
         <Command size={16} />
       </button>
@@ -131,7 +131,7 @@ function BottomNav() {
         >
           {icon}
           {label}
-          {k === 'terminal' && tabs.value.length > 0 && <span class="badge" style={{ position: 'absolute', marginLeft: 28, marginTop: -8, padding: '0 5px' }}>{tabs.value.length}</span>}
+          {k === 'terminal' && tabs.value.length > 0 && <span class="badge" style={{ position: 'absolute', marginLeft: '28px', marginTop: '-8px', padding: '0 5px' }}>{tabs.value.length}</span>}
         </button>
       ))}
     </nav>

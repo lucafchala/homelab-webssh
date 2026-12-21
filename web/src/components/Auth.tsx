@@ -16,7 +16,7 @@ function Logo() {
 
 function Banner() {
   return loginBanner.value ? (
-    <div class="alert info small" style={{ whiteSpace: 'pre-wrap', marginBottom: 12 }}>
+    <div class="alert info small" style={{ whiteSpace: 'pre-wrap', marginBottom: '12px' }}>
       {loginBanner.value}
     </div>
   ) : null;
@@ -229,7 +229,7 @@ export function EnrollScreen() {
   const m = me.value!;
   return (
     <div class="auth-wrap">
-      <div class="auth-card" style={{ maxWidth: 480 }}>
+      <div class="auth-card" style={{ maxWidth: '480px' }}>
         <Logo />
         {m.mustChangePassword ? <ChangePasswordForm /> : <SecondFactorSetup />}
         <button class="ghost mt" onClick={logout}>
@@ -389,7 +389,7 @@ export function SecondFactorSetup({ onDone }: { onDone?: () => void }) {
         </div>
       ) : (
         <form onSubmit={enable} class="col">
-          <div class="center" style={{ background: '#fff', borderRadius: 8, padding: 8, alignSelf: 'center' }}>
+          <div class="center" style={{ background: '#fff', borderRadius: '8px', padding: '8px', alignSelf: 'center' }}>
             <img src={setup.qr} width={200} height={200} alt="TOTP QR code" />
           </div>
           <div class="small dim">

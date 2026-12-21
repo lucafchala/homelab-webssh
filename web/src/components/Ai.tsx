@@ -220,7 +220,7 @@ export function AiPanel() {
 
   return (
     <div class="col" style={{ height: '100%', gap: 0 }}>
-      <div class="col" style={{ paddingBottom: 8, gap: 6 }}>
+      <div class="col" style={{ paddingBottom: '8px', gap: '6px' }}>
         <div class="row between">
           <Segmented
             value={mode.value}
@@ -245,7 +245,7 @@ export function AiPanel() {
         </div>
       </div>
 
-      <div class="chat grow" style={{ overflowY: 'auto', minHeight: 0, paddingBottom: 12 }}>
+      <div class="chat grow" style={{ overflowY: 'auto', minHeight: 0, paddingBottom: '12px' }}>
         {!c.messages.length && !busy && (
           <div class="empty small">
             <Bot size={32} />
@@ -346,11 +346,11 @@ function ToolCard({ ts, canAct, onRun, onReject, onEdit }: { ts: ToolState; canA
         <RiskBadge risk={ts.risk} />
       </div>
       {!ts.valid ? (
-        <div class="alert error small" style={{ margin: 8 }}>
+        <div class="alert error small" style={{ margin: '8px' }}>
           {ts.error}
         </div>
       ) : editing ? (
-        <div style={{ padding: 8 }}>
+        <div style={{ padding: '8px' }}>
           <textarea class="code" value={cmd} onInput={(e) => onEdit(e.currentTarget.value)} rows={3} />
           <button class="sm mt" onClick={() => setEditing(false)}>
             Done

@@ -142,7 +142,7 @@ function AuditTab() {
   return (
     <div class="col">
       <form class="row wrap" onSubmit={(e) => (e.preventDefault(), load())}>
-        <input placeholder="Search user, IP, host, command…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ maxWidth: 320 }} />
+        <input placeholder="Search user, IP, host, command…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ maxWidth: '320px' }} />
         <button>Search</button>
         <label class="check small">
           <input type="checkbox" checked={failed} onChange={(e) => setFailed(e.currentTarget.checked)} /> Failures only
@@ -171,11 +171,11 @@ function AuditTab() {
                   <td>
                     <span class={classNames('badge', !a.success ? 'red' : a.action.startsWith('auth') ? 'blue' : a.action.startsWith('exec') || a.action.startsWith('ai') ? 'purple' : '')}>{a.action}</span>
                   </td>
-                  <td class="small truncate" style={{ maxWidth: 220 }} title={a.target ?? ''}>
+                  <td class="small truncate" style={{ maxWidth: '220px' }} title={a.target ?? ''}>
                     {a.target}
                   </td>
                   <td class="small mono hide-sm">{a.ip}</td>
-                  <td class="small mono hide-sm truncate" style={{ maxWidth: 320 }} title={a.details ? JSON.stringify(a.details) : ''}>
+                  <td class="small mono hide-sm truncate" style={{ maxWidth: '320px' }} title={a.details ? JSON.stringify(a.details) : ''}>
                     {a.details ? JSON.stringify(a.details) : ''}
                   </td>
                 </tr>

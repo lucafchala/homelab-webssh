@@ -84,9 +84,9 @@ export function Palette() {
               else if (e.key === 'Enter') choose(filtered[sel]);
               else if (e.key === 'Escape') close();
             }}
-            style={{ paddingLeft: 40 }}
+            style={{ paddingLeft: '40px' }}
           />
-          <Search size={16} style={{ position: 'absolute', left: 14, top: 17, color: 'var(--text-faint)' }} />
+          <Search size={16} style={{ position: 'absolute', left: '14px', top: '17px', color: 'var(--text-faint)' }} />
         </div>
         <div class="palette-list" ref={listRef}>
           {filtered.map((i, idx) => (

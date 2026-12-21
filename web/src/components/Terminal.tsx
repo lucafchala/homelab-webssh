@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Signal } from '@preact/signals';
 import {
   ArrowDown, ArrowUp, Bot, ChevronLeft, ChevronRight, CircleHelp, Clipboard, Columns2, Keyboard, LayoutGrid, Minus, MonitorUp, Plus, Radio, RotateCw, Search, Square, X,
 } from 'lucide-preact';
 import {
-  activate, activeController, activeTab, broadcastSet, closeTab, getController, layout, openTerminal, pendingPrompt, stickyAlt, stickyCtrl, tabs, toggleBroadcast, type Tab,
+  activate, activeController, activeTab, broadcastSet, closeTab, getController, layout, openTerminal, pendingPrompt, stickyAlt, stickyCtrl, stickyShift, tabs, toggleBroadcast, type Tab,
 } from '../terminal/engine';
 import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel } from '../state';
 import { classNames, fillSnippet, isTouch, snippetVars, timeAgo } from '../util';
@@ -48,7 +49,7 @@ function TabStrip() {
             <X size={13} />
           </button>
           {menu === t.key && (
-            <div class="card" style={{ position: 'fixed', zIndex: 50, marginTop: 60, padding: 4, minWidth: 180 }} onClick={(e) => e.stopPropagation()} onMouseLeave={() => setMenu(null)}>
+            <div class="card" style={{ position: 'fixed', zIndex: 50, marginTop: '60px', padding: '4px', minWidth: '180px' }} onClick={(e) => e.stopPropagation()} onMouseLeave={() => setMenu(null)}>
               <button class="ghost nav-item" onClick={() => (closeTab(t.key, false), setMenu(null))}>
                 Detach (keep running)
               </button>
@@ -168,7 +169,7 @@ function Pane({ t, showTitle }: { t: Tab; showTitle: boolean }) {
       {t.status !== 'ready' && (
         <div class="term-overlay" style={{ background: t.status === 'connecting' ? 'transparent' : undefined, pointerEvents: t.status === 'connecting' ? 'none' : undefined }}>
           {t.status === 'connecting' ? (
-            <div class="card small dim" style={{ position: 'absolute', top: 12, right: 16 }}>
+            <div class="card small dim" style={{ position: 'absolute', top: '12px', right: '16px' }}>
               <span class="spinner" /> {t.message ?? 'Connecting…'}
             </div>
           ) : t.status === 'reconnecting' ? (
@@ -300,16 +301,19 @@ export function KeyBar({ onSearch }: { onSearch: () => void }) {
       {label}
     </button>
   );
+  // Sticky modifiers: tap once, then the next key (typed or from this bar) is sent with it.
+  const mod = (label: string, sig: Signal<boolean>) => (
+    <button class={sig.value ? 'on' : ''} aria-pressed={sig.value} onMouseDown={keepFocus} onClick={() => (sig.value = !sig.value)}>
+      {label}
+    </button>
+  );
   const pages = [
     <>
       {k('Esc', ESC)}
       {k('Tab', '\t')}
-      <button class={stickyCtrl.value ? 'on' : ''} onMouseDown={keepFocus} onClick={() => (stickyCtrl.value = !stickyCtrl.value)}>
-        Ctrl
-      </button>
-      <button class={stickyAlt.value ? 'on' : ''} onMouseDown={keepFocus} onClick={() => (stickyAlt.value = !stickyAlt.value)}>
-        Alt
-      </button>
+      {mod('Ctrl', stickyCtrl)}
+      {mod('Alt', stickyAlt)}
+      {mod('Shift', stickyShift)}
       {k('←', () => arrow('D'))}
       {k('↑', () => arrow('A'))}
       {k('↓', () => arrow('B'))}
@@ -492,7 +496,8 @@ export function TerminalPrompts() {
           <label key={i}>
             {pr.prompt}
             <input
-              type={pr.echo ? 'text' : 'password'}
+              // Preact 11 types inputs as a union per `type`; a dynamic one needs narrowing.
+              type={(pr.echo ? 'text' : 'password') as 'text'}
               autoFocus={i === 0}
               value={values[i] ?? ''}
               autoComplete={pr.echo ? 'one-time-code' : 'current-password'}

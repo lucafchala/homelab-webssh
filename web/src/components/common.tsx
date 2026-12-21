@@ -74,7 +74,8 @@ export function DialogHost() {
               <textarea class="code" value={values[f.name] ?? ''} placeholder={f.placeholder} onInput={(e) => setValues({ ...values, [f.name]: e.currentTarget.value })} autoFocus={i === 0} />
             ) : (
               <input
-                type={f.type ?? 'text'}
+                // Preact 11 types inputs as a union per `type`; a dynamic one needs narrowing.
+                type={(f.type ?? 'text') as 'text'}
                 value={values[f.name] ?? ''}
                 placeholder={f.placeholder}
                 autoFocus={i === 0}
@@ -160,8 +161,8 @@ export function insertIntoTerminal(cmd: string, run = false): boolean {
 
 export function CommandLine({ cmd, compact }: { cmd: string; compact?: boolean }) {
   return (
-    <div class="row" style={{ alignItems: 'flex-start', gap: 4 }}>
-      <pre class="mono" style={{ flex: 1, minWidth: 0, fontSize: compact ? 12 : 12.5, background: 'var(--bg-elev)', padding: '6px 8px', borderRadius: 4 }}>
+    <div class="row" style={{ alignItems: 'flex-start', gap: '4px' }}>
+      <pre class="mono" style={{ flex: 1, minWidth: 0, fontSize: compact ? '12px' : '12.5px', background: 'var(--bg-elev)', padding: '6px 8px', borderRadius: '4px' }}>
         {cmd}
       </pre>
       <CopyButton text={cmd} />
@@ -268,7 +269,7 @@ export function Markdown({ text, onRun }: { text: string; onRun?: (cmd: string) 
 /** Simple segmented control. */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ComponentChildren }[]; onChange: (v: T) => void }) {
   return (
-    <div class="row" style={{ gap: 2, background: 'var(--bg-hover)', padding: 2, borderRadius: 8 }}>
+    <div class="row" style={{ gap: '2px', background: 'var(--bg-hover)', padding: '2px', borderRadius: '8px' }}>
       {options.map((o) => (
         <button key={o.value} class={classNames('sm', value === o.value ? 'active' : 'ghost')} onClick={() => onChange(o.value)}>
           {o.label}
