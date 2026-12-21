@@ -12,7 +12,7 @@ Thanks for helping! WebSSH gives people shell access to their machines, so the b
 ## Development setup
 
 ```bash
-git clone https://github.com/lucafchala/webssh.lucafchala.com.git webssh && cd webssh
+git clone https://github.com/lucafchala/homelab-webssh.git webssh && cd webssh
 npm install                       # Node.js 22.13+
 PUBLIC_URL=http://localhost:5173 npm run dev
 ```

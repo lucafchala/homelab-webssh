@@ -19,11 +19,11 @@ Everything here is free.
 
 ```bash
 sudo mkdir -p /opt/webssh && sudo chown "$USER" /opt/webssh
-git clone https://github.com/lucafchala/webssh.lucafchala.com.git /opt/webssh
+git clone https://github.com/lucafchala/homelab-webssh.git /opt/webssh
 cd /opt/webssh
 ```
 
-(Private repo? Use `gh repo clone lucafchala/webssh.lucafchala.com /opt/webssh`, or a deploy key.)
+(The repository used to be called `webssh.lucafchala.com`. An existing clone keeps working through GitHub's redirect; to update it, run `git remote set-url origin https://github.com/lucafchala/homelab-webssh.git`.)
 
 ## 2. Configure
 
@@ -119,11 +119,11 @@ Then change the tunnel route's service to `http://localhost:8080` (Cloudflare da
 
 ## Prebuilt image (optional)
 
-Releases are published to GitHub Container Registry for `linux/amd64` and `linux/arm64` (Raspberry Pi). To skip building locally, replace `build: .` with the image in `docker-compose.yml`:
+Images are published to GitHub Container Registry for `linux/amd64` and `linux/arm64` (Raspberry Pi). To skip building locally, replace `build: .` with the image in `docker-compose.yml`:
 
 ```yaml
   webssh:
-    image: ghcr.io/lucafchala/webssh.lucafchala.com:latest   # or a version tag like :1.0.0
+    image: ghcr.io/lucafchala/homelab-webssh:edge   # current main; :latest and :1.0.0-style tags appear with the first tagged release
 ```
 
 Then update with `docker compose pull && docker compose up -d` instead of `--build`.

@@ -19,13 +19,13 @@
     "ollama",
     "claude"
   ],
-  "homepage": "https://github.com/lucafchala/webssh.lucafchala.com#readme",
+  "homepage": "https://github.com/lucafchala/homelab-webssh#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lucafchala/webssh.lucafchala.com.git"
+    "url": "git+https://github.com/lucafchala/homelab-webssh.git"
   },
   "bugs": {
-    "url": "https://github.com/lucafchala/webssh.lucafchala.com/issues"
+    "url": "https://github.com/lucafchala/homelab-webssh/issues"
   },
   "author": "lucafchala",
   "license": "MIT",

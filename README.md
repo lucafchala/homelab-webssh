@@ -3,7 +3,7 @@
 
 # WebSSH — your homelab in a browser tab
 
-[![CI](https://github.com/lucafchala/webssh.lucafchala.com/actions/workflows/ci.yml/badge.svg)](https://github.com/lucafchala/webssh.lucafchala.com/actions/workflows/ci.yml)
+[![CI](https://github.com/lucafchala/homelab-webssh/actions/workflows/ci.yml/badge.svg)](https://github.com/lucafchala/homelab-webssh/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-100%25%20free-orange)
@@ -69,7 +69,7 @@ A self-hosted, security-first web SSH console for your homelab. Open it on your 
 ## Quick start (Docker + Cloudflare)
 
 ```bash
-git clone https://github.com/lucafchala/webssh.lucafchala.com.git webssh && cd webssh
+git clone https://github.com/lucafchala/homelab-webssh.git webssh && cd webssh
 cp .env.example .env && chmod 600 .env
 sed -i "s|^MASTER_KEY=.*|MASTER_KEY=$(openssl rand -base64 32)|" .env
 # Create the tunnel + Access app (or follow docs/CLOUDFLARE.md in the dashboard):

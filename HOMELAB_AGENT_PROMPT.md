@@ -9,7 +9,7 @@
 ```
 HOSTNAME    = webssh.example.com      # public hostname for WebSSH (a subdomain of a domain on Cloudflare)
 OWNER_EMAIL = you@example.com         # email(s) allowed through Cloudflare Access
-REPO_URL    = https://github.com/lucafchala/webssh.lucafchala.com.git
+REPO_URL    = https://github.com/lucafchala/homelab-webssh.git
 ```
 
 Wherever this prompt says `webssh.example.com` or `you@example.com`, use HOSTNAME and OWNER_EMAIL from the Settings block.
