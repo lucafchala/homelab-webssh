@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Security
 - Patched transitive advisories in `ws` (high), `fast-uri`, `ip-address` and `semver`.
 - Command risk classifier: options hidden by shell quoting or expansion (`find . "-delete"`, `sort "-o" f`), GNU abbreviations (`--outp=f`) and a few options that write files or run programs (`less -o`, `man -P`, `journalctl --cursor-file`…) no longer count as read-only, so *auto-run read-only* always asks for them. `rm "-rf" /` is now dangerous.
+- Wrong 2FA codes now lock the account. Entering the right password cleared the failure counters, so someone who had the password could guess codes without ever reaching the lockout; an existing lock now also applies to the second step.
 
 ## [1.0.0] — 2026-10-02
 

@@ -365,6 +365,22 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     expect(raw?.private_key_enc.startsWith('v1:')).toBe(true);
   });
 
+  it('wrong 2FA codes lock the account even when the password is right each time', async () => {
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+    const thief = new Client(base);
+    // Entering the known password again must not clear the count of wrong codes.
+    for (let i = 0; i < 5; i++) {
+      expect((await thief.post('/api/auth/login', { username: 'admin', password: PASSWORD })).status).toBe(200);
+      expect((await thief.post('/api/auth/mfa/totp', { code: '000000' })).status).toBe(401);
+    }
+    expect(ctx.ipThrottle.blocked('127.0.0.1')).toBe(false);
+    // Locked: not even a right code passes on the session that already has the password step.
+    ctx.db.run('UPDATE users SET totp_last_step = NULL');
+    expect((await thief.post('/api/auth/mfa/totp', { code: totp(totpSecret) })).status).toBe(423);
+    expect((await thief.post('/api/auth/login', { username: 'admin', password: PASSWORD })).status).toBe(423);
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+  });
+
   it('locks an account after repeated failures', async () => {
     const other = new Client(base);
     for (let i = 0; i < 5; i++) await other.post('/api/auth/login', { username: 'admin', password: 'wrong-password-' + i });

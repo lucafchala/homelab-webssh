@@ -6,7 +6,7 @@ A web SSH console is a high-value target: whoever controls it controls your home
 
 | Threat | Mitigations |
 |---|---|
-| Internet scanners / brute force against the login | Cloudflare Tunnel (no inbound port); Cloudflare Access in front (only your email/IdP passes); app login with scrypt password + **mandatory 2FA**; per-account lockout; per-IP failure throttle; global and per-route rate limits; constant-time responses for unknown users |
+| Internet scanners / brute force against the login | Cloudflare Tunnel (no inbound port); Cloudflare Access in front (only your email/IdP passes); app login with scrypt password + **mandatory 2FA**; per-account lockout and per-IP failure throttle, both covering the password **and** the second factor; global and per-route rate limits; constant-time responses for unknown users |
 | Stolen password | 2FA required (TOTP with replay protection, or passkeys); new-device sessions visible and revocable |
 | Lost phone / authenticator | 10 single-use recovery codes (stored hashed); admin "reset 2FA"; CLI break-glass on the host |
 | Phishing | Passkeys (WebAuthn) are origin-bound and unphishable; Access login happens on Cloudflare's domain |

@@ -71,6 +71,13 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     audit.write({ userId: user?.id, username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason } });
   }
 
+  /** The lockout also covers the second step, for a session that got past the password before the lock. */
+  function checkLocked(req: FastifyRequest, user: UserRow) {
+    if (!user.locked_until || user.locked_until <= Date.now()) return;
+    audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason: 'locked' } });
+    throw new HttpError(423, 'Account temporarily locked after too many failed attempts');
+  }
+
   function checkIpThrottle(req: FastifyRequest) {
     const ip = clientIp(req);
     if (ctx.ipThrottle.blocked(ip)) {
@@ -144,23 +151,21 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
       await sleep(300 + Math.random() * 300);
       throw new HttpError(401, 'Invalid username or password');
     }
-    if (user.locked_until && user.locked_until > Date.now()) {
-      audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason: 'locked' } });
-      throw new HttpError(423, 'Account temporarily locked after too many failed attempts');
-    }
+    checkLocked(req, user);
     const ok = await verifyPassword(body.password, user.password_hash);
     if (!ok || user.disabled) {
       recordFailure(req, user, user.username, user.disabled ? 'disabled' : 'bad password');
       await sleep(300 + Math.random() * 300);
       throw new HttpError(401, 'Invalid username or password');
     }
-    ctx.ipThrottle.reset(clientIp(req));
+    // With 2FA pending the failure counters stay: whoever knows the password could otherwise clear them between
+    // guesses and try codes forever. They reset when the second factor passes.
     if (userHas2fa(ctx, user)) {
       const { token } = ctx.sessions.create(user.id, 'mfa', { ip: clientIp(req), userAgent: userAgent(req) });
       setSessionCookie(ctx, reply, token);
-      Users.update(db, user.id, { failed_attempts: 0 });
       return { mfa: { totp: !!user.totp_enabled, passkey: Passkeys.count(db, user.id) > 0 } };
     }
+    ctx.ipThrottle.reset(clientIp(req));
     issueFullSession(reply, req, user);
     audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', details: { method: 'password' } });
     return { ok: true };
@@ -171,6 +176,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     const { code } = parse(z.object({ code: z.string().trim().min(6).max(20) }), req.body);
     checkIpThrottle(req);
     const { session, user } = req.auth!;
+    checkLocked(req, user);
     let method = 'totp';
     let ok = false;
     if (/^[a-z2-7]{5}-[a-z2-7]{5}$/i.test(code)) {
@@ -196,6 +202,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     }
     const { token } = ctx.sessions.promote(session);
     setSessionCookie(ctx, reply, token);
+    ctx.ipThrottle.reset(clientIp(req));
     Users.update(db, user.id, { last_login_at: Date.now(), failed_attempts: 0 });
     audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', details: { method } });
     return { ok: true };
@@ -217,6 +224,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
 
   app.post('/api/auth/mfa/passkey/verify', { preHandler: guards.mfa }, async (req, reply) => {
     const { session, user } = req.auth!;
+    checkLocked(req, user);
     const response = (req.body as { response?: AuthenticationResponseJSON })?.response;
     const expected = challenges.take(`mfa:${session.id}`);
     if (!response || !expected) throw badRequest('Missing or expired challenge');
@@ -228,6 +236,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     await verifyPasskeyAssertion(response, expected, cred, false);
     const { token } = ctx.sessions.promote(session);
     setSessionCookie(ctx, reply, token);
+    ctx.ipThrottle.reset(clientIp(req));
     Users.update(db, user.id, { last_login_at: Date.now(), failed_attempts: 0 });
     audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', details: { method: 'password+passkey' } });
     return { ok: true };
