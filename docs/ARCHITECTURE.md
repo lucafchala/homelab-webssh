@@ -39,7 +39,7 @@
 | `audit.ts` | Audit log (SQLite + structured log line for fail2ban) |
 | `appSettings.ts` | Admin-editable settings (recording, banner, AI provider) stored in DB, seeded from env |
 | `recorder.ts` | asciicast v2 recordings; a write error ends only the recording, and rows left open by a restart are closed at startup so retention prunes them |
-| `ssh/manager.ts` | Connection pool keyed by `user:host`, leases + idle close, jump hosts via `forwardOut`, host-key TOFU/pinning, auth sequencing (key → password → keyboard-interactive → prompt), target allowlist, `exec()` helper with timeout/caps, `shq()` shell quoting |
+| `ssh/manager.ts` | Connection pool keyed by `user:host`, leases + idle close, retirement when the host is edited (open terminals keep their connection, nothing new joins it), jump hosts via `forwardOut`, host-key TOFU/pinning, auth sequencing (key → password → keyboard-interactive → prompt), target allowlist, `exec()` helper with timeout/caps, `shq()` shell quoting |
 | `ssh/terminals.ts` | `TerminalSession`: shell channel ↔ WebSocket clients, headless xterm for screen snapshots on re-attach, grace period, backpressure, recording |
 | `ssh/stats.ts`, `ssh/keys.ts` | Stats script + parsers (stats, docker ps, systemd); key generation/inspection/fingerprints |
 | `routes/*.ts` | HTTP/WS endpoints, one module per area (auth, admin, hosts, keys, terminal, sftp, monitor, snippets+recordings, help, ai) |

@@ -348,6 +348,37 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('after a host is edited, nothing new runs on the old machine', async () => {
+    const other = await startSshd();
+    fs.copyFileSync(sshd.authorizedKeys, other.authorizedKeys);
+    const h = { name: 'moves', hostname: '127.0.0.1', port: sshd.port, username: sshd.user, authType: 'key', keyId };
+    const id = (await c().post('/api/hosts', h)).json.id;
+    try {
+      const fp = (await c().post(`/api/hosts/${id}/test`)).json.hostKey.fingerprint;
+      expect((await c().post(`/api/hosts/${id}/test`, { trustFingerprint: fp })).json.ok).toBe(true);
+      const t = openTerminal(base, c());
+      await t.opened;
+      t.ws.send(JSON.stringify({ type: 'open', hostId: id, cols: 80, rows: 24 }));
+      await t.until(() => t.messages.some((m) => m.type === 'ready'));
+
+      expect((await c().put(`/api/hosts/${id}`, { ...h, port: other.port })).status).toBe(200);
+      const r = await c().post(`/api/hosts/${id}/exec`, { command: 'echo $SSH_CONNECTION' });
+      expect(r.status, r.text).toBe(409); // new machine, key not trusted yet
+      // The terminal that was already open keeps its connection…
+      t.ws.send(Buffer.from('echo still-$((40+2))\r'));
+      await t.until(() => t.output.includes('still-42'));
+      expect(ctx.ssh.list().filter((x) => x.hostId === id)).toHaveLength(1);
+      // …which goes away with it instead of lingering in the pool.
+      t.ws.send(JSON.stringify({ type: 'close' }));
+      await t.until(() => t.messages.some((m) => m.type === 'closed'));
+      await new Promise((res) => setTimeout(res, 300));
+      expect(ctx.ssh.list().filter((x) => x.hostId === id)).toHaveLength(0);
+    } finally {
+      await c().del(`/api/hosts/${id}`);
+      other.stop();
+    }
+  });
+
   it('drops a terminal client that stopped answering, without ending the shell', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
