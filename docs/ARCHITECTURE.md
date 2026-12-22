@@ -69,7 +69,7 @@ Client → server: JSON text frames, or **binary** frames for keystrokes.
 ```
 
 Server → client: **binary** frames = raw terminal output; JSON events:
-`created {sessionId}` · `status {message}` · `hostkey {fingerprint,keyType,requestId}` · `prompt {title,instructions,prompts[],requestId}` · `ready {recording}` · `attached {status,title}` (followed by a binary screen snapshot) · `title` · `error {code,message}` · `closed {reason,exitCode}` · `pong`. Close code `4001` = login session ended.
+`created {sessionId}` · `status {message}` · `hostkey {fingerprint,keyType,requestId}` · `prompt {title,instructions,prompts[],requestId}` · `ready {recording}` · `attached {status,title}` (followed by a binary screen snapshot) · `title` · `error {code,message}` · `closed {reason,exitCode}` · `pong`. Close code `4001` = login session ended. The server also sends a WebSocket ping every 25 s and drops a client that misses three in a row; the shell keeps running.
 
 ### AI flow
 

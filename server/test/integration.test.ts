@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { FastifyInstance } from 'fastify';
 import { loadConfig } from '../src/config.js';
@@ -13,8 +13,8 @@ import { Client } from './helpers/client.js';
 
 const PASSWORD = 'Correct-Horse-Battery-9';
 
-function openTerminal(base: string, client: Client) {
-  const ws = new WebSocket(base.replace('http', 'ws') + '/api/terminal/ws', { headers: { origin: base, cookie: client.cookieHeader() } });
+function openTerminal(base: string, client: Client, opts: WebSocket.ClientOptions = {}) {
+  const ws = new WebSocket(base.replace('http', 'ws') + '/api/terminal/ws', { headers: { origin: base, cookie: client.cookieHeader() }, ...opts });
   const messages: any[] = [];
   let output = '';
   const waiters: (() => void)[] = [];
@@ -346,6 +346,31 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     if (root) expect([st.uid, st.gid]).toEqual([1234, 2345]);
     expect(fs.readdirSync(path.dirname(real))).toEqual(['site.conf']);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('drops a terminal client that stopped answering, without ending the shell', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const dead = openTerminal(base, c(), { autoPong: false });
+      const live = openTerminal(base, c());
+      await Promise.all([dead.opened, live.opened]);
+      dead.ws.send(JSON.stringify({ type: 'open', hostId, cols: 80, rows: 24 }));
+      await dead.until(() => dead.messages.some((m) => m.type === 'ready'));
+      const sessionId = dead.messages.find((m) => m.type === 'created').sessionId;
+      live.ws.send(JSON.stringify({ type: 'attach', sessionId }));
+      await live.until(() => live.messages.some((m) => m.type === 'attached'));
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(25_000);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(dead.ws.readyState).toBe(WebSocket.CLOSED);
+      expect(live.ws.readyState).toBe(WebSocket.OPEN);
+      expect(ctx.terminals.get(sessionId)?.clientCount).toBe(1);
+      live.ws.send(JSON.stringify({ type: 'close' }));
+      await live.until(() => live.messages.some((m) => m.type === 'closed'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('installs a key on a host (ssh-copy-id) idempotently', async () => {
