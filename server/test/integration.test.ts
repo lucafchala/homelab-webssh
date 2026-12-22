@@ -329,6 +329,25 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('SFTP save keeps symlinks and the file owner', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-sftp-'));
+    const real = path.join(dir, 'real', 'site.conf');
+    const link = path.join(dir, 'enabled.conf');
+    fs.mkdirSync(path.dirname(real));
+    fs.writeFileSync(real, 'old\n', { mode: 0o640 });
+    fs.symlinkSync('real/site.conf', link);
+    const root = process.getuid?.() === 0;
+    if (root) fs.chownSync(real, 1234, 2345);
+    expect((await c().put(`/api/sftp/${hostId}/write`, { path: link, content: 'new\n' })).status).toBe(200);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(real, 'utf8')).toBe('new\n');
+    const st = fs.statSync(real);
+    expect(st.mode & 0o7777).toBe(0o640);
+    if (root) expect([st.uid, st.gid]).toEqual([1234, 2345]);
+    expect(fs.readdirSync(path.dirname(real))).toEqual(['site.conf']);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('installs a key on a host (ssh-copy-id) idempotently', async () => {
     const k2 = await c().post('/api/keys/generate', { name: 'second', type: 'ed25519' });
     const r = await c().post(`/api/keys/${k2.json.id}/install`, { hostId, switchHost: false });

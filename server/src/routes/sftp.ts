@@ -50,6 +50,7 @@ const p = {
   rename: (s: SFTPWrapper, a: string, b: string) => new Promise<void>((res, rej) => s.rename(a, b, (e) => (e ? rej(e) : res()))),
   posixRename: (s: SFTPWrapper, a: string, b: string) => new Promise<void>((res, rej) => s.ext_openssh_rename(a, b, (e) => (e ? rej(e) : res()))),
   chmod: (s: SFTPWrapper, f: string, mode: number) => new Promise<void>((res, rej) => s.chmod(f, mode, (e) => (e ? rej(e) : res()))),
+  chown: (s: SFTPWrapper, f: string, uid: number, gid: number) => new Promise<void>((res, rej) => s.chown(f, uid, gid, (e) => (e ? rej(e) : res()))),
   writeFile: (s: SFTPWrapper, f: string, data: Buffer, mode?: number) =>
     new Promise<void>((res, rej) => s.writeFile(f, data, mode !== undefined ? { mode } : {}, (e) => (e ? rej(e) : res()))),
   readFile: (s: SFTPWrapper, f: string) => new Promise<Buffer>((res, rej) => s.readFile(f, (e, d) => (e ? rej(e) : res(d)))),
@@ -299,19 +300,24 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
         throw conflict('The file changed on the server since you opened it', 'MODIFIED');
       }
       const mode = st ? st.mode & 0o7777 : 0o644;
+      // Renaming over a symlink would replace the link and leave the real file as it was: write to its target.
+      const dest = st ? await p.realpath(sftp, body.path) : body.path;
       // Atomic replace: write a temp file next to it, then rename over the original.
-      const tmp = path.join(path.dirname(body.path), `.${path.basename(body.path)}.webssh-${randomToken(6)}`);
+      const tmp = path.join(path.dirname(dest), `.${path.basename(dest)}.webssh-${randomToken(6)}`);
       try {
         await p.writeFile(sftp, tmp, data, mode);
+        // The new file is ours; give it the original owner (a service may be the one reading it).
+        const own = st && (await p.stat(sftp, tmp));
+        if (st && own && (own.uid !== st.uid || own.gid !== st.gid)) await p.chown(sftp, tmp, st.uid, st.gid);
         await p.chmod(sftp, tmp, mode).catch(() => {});
-        await p.posixRename(sftp, tmp, body.path).catch(async () => {
-          await p.unlink(sftp, body.path).catch(() => {});
-          await p.rename(sftp, tmp, body.path);
+        await p.posixRename(sftp, tmp, dest).catch(async () => {
+          await p.unlink(sftp, dest).catch(() => {});
+          await p.rename(sftp, tmp, dest);
         });
       } catch (err) {
         await p.unlink(sftp, tmp).catch(() => {});
-        // Directory not writable but file is: fall back to an in-place write.
-        if ((err as { code?: number }).code === 3 && st) await p.writeFile(sftp, body.path, data);
+        // Directory not writable, or not allowed to hand the file back to its owner: write in place.
+        if ((err as { code?: number }).code === 3 && st) await p.writeFile(sftp, dest, data);
         else throw err;
       }
       const after = await p.stat(sftp, body.path);

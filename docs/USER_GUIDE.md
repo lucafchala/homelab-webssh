@@ -73,7 +73,7 @@ For things that must survive even a server restart or more than 30 minutes away,
 - **Upload**: the button, or **drag and drop files anywhere on the page**. There's a progress bar, and you're asked before overwriting.
 - **Download** files, or whole folders as `.tar.gz`.
 - **Edit**: a syntax-highlighted editor (YAML, JSON, shell, nginx, TOML, Dockerfile, Python, JS, INI/systemd units…). `Ctrl/⌘+S` saves.
-  - Saves are atomic: it writes a temp file and renames it, keeping the file's permissions.
+  - Saves are atomic: it writes a temp file and renames it, keeping the file's permissions and owner. Symlinks are followed, not replaced. When the folder isn't writable, or the owner can't be kept, it writes into the existing file instead.
   - If the file changed on the server since you opened it, you're warned before overwriting.
   - **Open with sudo** (hosts with sudo enabled) edits root-owned files such as `/etc/...`.
 - Click the permissions column to `chmod`. You can also rename or move, delete (folders need a typed confirmation), create files and folders, show or hide dotfiles, and use **cd here** to `cd` into the folder in your terminal.
