@@ -178,7 +178,7 @@ function MultiRun({ s, onClose }: { s: Snippet; onClose: () => void }) {
       <div class="col">
         {Object.entries(results).map(([id, res]) => (
           <details key={id} open class="card" style={{ padding: '8px' }}>
-            <summary class="row" style={{ cursor: 'pointer' }}>
+            <summary class="row wrap" style={{ cursor: 'pointer', overflowWrap: 'anywhere' }}>
               <span class={classNames('dot', res.status === 'running' ? 'yellow pulse' : res.status === 'error' || (res.r && res.r.code !== 0) ? 'red' : 'green')} />
               <b>{hosts.value.find((h) => h.id === id)?.name}</b>
               <span class="small faint">{res.r ? `exit ${res.r.code} · ${res.r.durationMs} ms` : res.error}</span>
@@ -212,9 +212,9 @@ export function SnippetsPage() {
         <h1>
           <Braces size={22} /> Snippets
         </h1>
-        <div style={{ position: 'relative' }}>
+        <div class="filter">
           <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
-          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px', width: '200px' }} />
+          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
         </div>
         <button class="primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> New snippet
@@ -244,7 +244,7 @@ export function SnippetsPage() {
           </div>
         </Empty>
       ) : (
-        <div class="card-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+        <div class="card-grid wide">
           {list.map((s) => (
             <div class="card col" key={s.id}>
               <div class="row between">

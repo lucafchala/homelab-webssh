@@ -64,7 +64,7 @@ export function DashboardPage() {
         <h1>
           <Gauge size={22} /> Dashboard
         </h1>
-        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} style={{ width: 'auto', minWidth: '160px' }}>
+        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} aria-label="Host">
           {hosts.value.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
@@ -220,7 +220,7 @@ function Overview({ hostId }: { hostId: string }) {
           </div>
         </div>
       </div>
-      <div class="card-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
+      <div class="card-grid wide">
         <div class="card">
           <h3>
             <HardDrive size={16} /> Disks

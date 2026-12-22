@@ -16,8 +16,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - Opening a terminal while the dashboard is already connecting to the same host shows the host-key or password prompt instead of failing with the dashboard's error.
 - Dialogs take the keyboard: the command palette, prompts, the 2FA code and the scrollback search are ready to type in without a click (what was typed used to go to the terminal behind). Tab stays inside the dialog, Esc closes only the topmost one, and leaving a host, snippet or file with unsaved changes asks first.
 - The command palette has a close button on phones, where it fills the screen.
+- Phone layout: a long file name no longer pushes a file's Edit / Download / Delete buttons, or the editor's close button, off the screen; the user list and the audit log fit without scrolling sideways; long host names end in "…"; notifications no longer cover the bottom bar.
+- Inserting a command from Help, the AI panel or a snippet shows the terminal it went to, and says so when none is open.
+- **Running sessions** can be opened on a phone, as the guide says, and are also listed when no terminal is open.
 
 ### Changed
+- Shorter pages on a phone: the page name is shown once, the dashboard tiles sit two per row, and page tools share a line. Files can be renamed and given new permissions from a phone (select one).
+- Audit log details open in full with a click or tap.
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 
 ### Security

@@ -366,7 +366,7 @@ export function HelpPanel() {
         </>
       )}
 
-      <div class="small faint mt row">
+      <div class="small faint mt hide-mobile">
         <TerminalSquare size={12} /> Tip: select text in the terminal and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> to look it up.
       </div>
     </div>

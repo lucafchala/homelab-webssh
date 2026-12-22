@@ -33,7 +33,7 @@
 
 When your browser disconnects (laptop sleeps, Wi-Fi drops, phone locks), **the shell keeps running on the server** for `TERMINAL_GRACE_MINUTES` (default 30):
 - Same browser: the tab shows *Reconnecting…* and re-attaches by itself, with the screen restored, including full-screen apps like `htop` or `vim`.
-- Another device: click **🖥⬆ (Running sessions)** in the top bar and **Attach**. You can start on the PC and continue on your phone.
+- Another device: open **Terminals** (the running sessions are listed when no tab is open) or click **🖥⬆ (Running sessions)** in the terminal's top bar, and **Attach**. You can start on the PC and continue on your phone.
 - Reloading the page re-attaches your open tabs automatically.
 
 For things that must survive even a server restart or more than 30 minutes away, use `tmux` and set the host's **startup command** to `tmux new -As main`.

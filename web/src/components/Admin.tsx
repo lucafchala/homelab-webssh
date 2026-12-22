@@ -40,7 +40,7 @@ function UsersTab() {
         </button>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
           <thead>
             <tr>
               <th>User</th>
@@ -58,9 +58,12 @@ function UsersTab() {
                   {u.id === me.value?.user.id && <span class="badge blue">you</span>}
                 </td>
                 <td>{u.role}</td>
-                <td class="hide-sm">{u.totpEnabled || u.passkeys ? <span class="badge green">{[u.totpEnabled && 'TOTP', u.passkeys && `${u.passkeys} passkey`].filter(Boolean).join(' + ')}</span> : <span class="badge">none</span>}</td>
-                <td class="small hide-sm">{timeAgo(u.lastLoginAt)}</td>
-                <td class="nowrap" style={{ textAlign: 'right' }}>
+                <td>{u.totpEnabled || u.passkeys ? <span class="badge green">{[u.totpEnabled && 'TOTP', u.passkeys && `${u.passkeys} passkey`].filter(Boolean).join(' + ')}</span> : <span class="badge">no 2FA</span>}</td>
+                <td class="small">
+                  <span class="show-mobile">last sign-in </span>
+                  {timeAgo(u.lastLoginAt)}
+                </td>
+                <td class="nowrap whole" style={{ textAlign: 'right' }}>
                   {u.id !== me.value?.user.id && (
                     <>
                       <button class="sm ghost" onClick={() => run(() => api.patch(`/api/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' }), 'Role changed')}>
@@ -152,7 +155,7 @@ function AuditTab() {
         <Spinner />
       ) : (
         <div class="table-wrap" style={{ maxHeight: '65vh' }}>
-          <table class="table">
+          <table class="table stack">
             <thead>
               <tr>
                 <th>Time</th>
@@ -174,9 +177,14 @@ function AuditTab() {
                   <td class="small truncate" style={{ maxWidth: '220px' }} title={a.target ?? ''}>
                     {a.target}
                   </td>
-                  <td class="small mono hide-sm">{a.ip}</td>
-                  <td class="small mono hide-sm truncate" style={{ maxWidth: '320px' }} title={a.details ? JSON.stringify(a.details) : ''}>
-                    {a.details ? JSON.stringify(a.details) : ''}
+                  <td class="small mono">{a.ip}</td>
+                  <td class="small mono whole details">
+                    {a.details && (
+                      <details>
+                        <summary class="truncate">{JSON.stringify(a.details)}</summary>
+                        <pre>{JSON.stringify(a.details, null, 2)}</pre>
+                      </details>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -1,8 +1,8 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Check, Copy, CornerDownLeft, TerminalSquare, X } from 'lucide-preact';
-import { confirmDialog, dialog, toast, toasts } from '../state';
-import { copyText, classNames } from '../util';
+import { confirmDialog, dialog, go, sidePanel, toast, toasts } from '../state';
+import { copyText, classNames, isMobileWidth } from '../util';
 import { activeController } from '../terminal/engine';
 
 /** Focuses the element when it is added. The `autofocus` attribute only works once per page load. */
@@ -204,6 +204,9 @@ export function insertIntoTerminal(cmd: string, run = false): boolean {
     return false;
   }
   c.sendText(cmd.replace(/\n/g, '\r') + (run ? '\r' : ''));
+  // Show where it went: the panel covers the whole screen on a phone.
+  if (isMobileWidth()) sidePanel.value = null;
+  go('terminal');
   c.focus();
   return true;
 }

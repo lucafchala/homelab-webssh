@@ -314,6 +314,8 @@ label {
   color: var(--text-dim);
 }
 label.check {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -415,8 +417,11 @@ label.check {
 }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 12px;
+}
+.card-grid.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
 }
 .alert {
   border-radius: var(--radius-sm);
@@ -760,6 +765,14 @@ table.table {
   align-items: center;
   gap: 10px;
 }
+.page-header .filter {
+  position: relative;
+  width: 200px;
+}
+.page-header select {
+  width: auto;
+  min-width: 160px;
+}
 
 .side-panel {
   width: var(--panel-w);
@@ -1003,6 +1016,7 @@ table.table {
 .modal-head h2 {
   margin: 0;
   flex: 1;
+  min-width: 0;
   font-size: 16px;
   display: flex;
   align-items: center;
@@ -1013,6 +1027,10 @@ table.table {
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+.modal.full .modal-body {
+  display: flex;
+  flex-direction: column;
 }
 .modal-foot {
   display: flex;
@@ -1084,6 +1102,9 @@ table.table {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+.palette-item svg {
+  flex-shrink: 0;
 }
 .palette-item.sel {
   background: var(--accent-soft);
@@ -1280,11 +1301,22 @@ table.table {
 .file-row.selected td {
   background: var(--accent-soft) !important;
 }
+.table td.details {
+  max-width: 320px;
+}
+/* Takes what the other columns leave, so a long name shortens instead of pushing the buttons out of view. */
+.table td.fill {
+  width: 100%;
+  max-width: 0;
+}
 .file-name {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+.file-name svg {
+  flex-shrink: 0;
 }
 .drop-zone {
   position: absolute;
@@ -1397,6 +1429,65 @@ table.table {
   .page {
     padding: 14px 12px 20px;
   }
+  /* The top bar already shows the page name; this one stays for screen readers. */
+  .page-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .page-header:has(> h1:only-child) {
+    margin: 0;
+  }
+  .palette input {
+    padding-right: 46px;
+  }
+  .page-header .filter,
+  .page-header select {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .card > .table {
+    display: block;
+    overflow-x: auto;
+  }
+  .stat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 8px;
+  }
+  /* Tables whose columns don't fit: each row becomes a small block. */
+  .table.stack,
+  .table.stack tbody {
+    display: block;
+  }
+  .table.stack thead {
+    display: none;
+  }
+  .table.stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .table.stack tr:last-child {
+    border-bottom: none;
+  }
+  .table.stack td {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .table.stack td.whole {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left !important;
+    white-space: normal;
+  }
   .bottom-nav {
     display: flex;
     border-top: 1px solid var(--border);
@@ -1445,6 +1536,10 @@ table.table {
   }
   .hide-sm {
     display: none;
+  }
+  /* Above the bottom navigation / key bar. */
+  .toasts {
+    bottom: calc(64px + env(safe-area-inset-bottom));
   }
 }
 @media (min-width: 821px) {

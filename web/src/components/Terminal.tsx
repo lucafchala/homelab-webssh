@@ -6,9 +6,9 @@ import {
 import {
   activate, activeController, activeTab, broadcastSet, closeTab, getController, layout, openTerminal, pendingPrompt, stickyAlt, stickyCtrl, stickyShift, tabs, toggleBroadcast, type Tab,
 } from '../terminal/engine';
-import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel } from '../state';
+import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel, toast } from '../state';
 import { classNames, fillSnippet, isTouch, snippetVars, timeAgo } from '../util';
-import { focusOnMount, Modal } from './common';
+import { focusOnMount, insertIntoTerminal, Modal } from './common';
 import { promptDialog } from '../state';
 import { snippetPickerOpen } from './Snippets';
 
@@ -79,7 +79,7 @@ export function TerminalTopbar() {
     <>
       <TabStrip />
       <div class="term-toolbar">
-        <button class="ghost icon hide-mobile" title="Detached sessions (attach from any device)" onClick={() => (void loadLiveSessions(), setSessionsOpen(true))}>
+        <button class="ghost icon" title="Running sessions (attach from any device)" onClick={() => (void loadLiveSessions(), setSessionsOpen(true))}>
           <MonitorUp size={16} />
         </button>
         <button class={classNames('ghost icon hide-mobile', layout.value === 'grid' && 'active')} title="Grid / split view" onClick={() => (layout.value = layout.value === 'grid' ? 'tabs' : 'grid')}>
@@ -107,40 +107,46 @@ export function TerminalTopbar() {
   );
 }
 
-export function SessionsModal({ onClose }: { onClose: () => void }) {
+/** Shells still running on the server, to attach from this device. */
+function SessionList({ onAttach }: { onAttach?: () => void }) {
   const attachedIds = new Set(tabs.value.map((t) => t.sessionId));
+  return (
+    <div class="col">
+      {liveSessions.value.map((s) => (
+        <div class="card row" key={s.id}>
+          <div class="grow">
+            <b>{s.hostName}</b> {s.title && <span class="dim">— {s.title}</span>}
+            <div class="small faint">
+              started {timeAgo(s.createdAt)} · active {timeAgo(s.lastActivityAt)} · {s.clients} viewer(s) {s.recording && '· recording'}
+            </div>
+          </div>
+          {attachedIds.has(s.id) ? (
+            <span class="badge green">open here</span>
+          ) : (
+            <button
+              class="primary sm"
+              onClick={() => {
+                openTerminal({ id: s.hostId, name: s.hostName, color: hostById(s.hostId)?.color ?? null }, s.id);
+                onAttach?.();
+              }}
+            >
+              Attach
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SessionsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Running sessions" icon={<MonitorUp size={18} />} onClose={onClose}>
       <p class="dim small">
         Sessions keep running for {me.value?.features.terminalGraceMinutes ?? 30} minutes after you disconnect. Attach from any device — start on your PC, continue on your phone.
       </p>
       {!liveSessions.value.length && <div class="empty">No running sessions.</div>}
-      <div class="col">
-        {liveSessions.value.map((s) => (
-          <div class="card row" key={s.id}>
-            <div class="grow">
-              <b>{s.hostName}</b> {s.title && <span class="dim">— {s.title}</span>}
-              <div class="small faint">
-                started {timeAgo(s.createdAt)} · active {timeAgo(s.lastActivityAt)} · {s.clients} viewer(s) {s.recording && '· recording'}
-              </div>
-            </div>
-            {attachedIds.has(s.id) ? (
-              <span class="badge green">open here</span>
-            ) : (
-              <button
-                class="primary sm"
-                onClick={() => {
-                  const h = hostById(s.hostId);
-                  openTerminal({ id: s.hostId, name: s.hostName, color: h?.color ?? null }, s.id);
-                  onClose();
-                }}
-              >
-                Attach
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
+      <SessionList onAttach={onClose} />
     </Modal>
   );
 }
@@ -242,6 +248,9 @@ export function TerminalPage() {
   searchOpen.set = setSearch;
   const list = tabs.value;
   useEffect(() => {
+    if (!list.length) loadLiveSessions().catch(() => {}); // only fills the list below
+  }, [list.length]);
+  useEffect(() => {
     requestAnimationFrame(() => {
       for (const t of list) getController(t.key)?.fit();
     });
@@ -255,12 +264,18 @@ export function TerminalPage() {
           <p class="dim">Pick a host to connect.</p>
           <div class="row wrap center mt">
             {hosts.value.slice(0, 8).map((h) => (
-              <button key={h.id} onClick={() => openTerminal(h)}>
-                {h.name}
+              <button key={h.id} onClick={() => openTerminal(h)} style={{ maxWidth: '100%' }}>
+                <span class="truncate">{h.name}</span>
               </button>
             ))}
           </div>
         </div>
+        {liveSessions.value.length > 0 && (
+          <div style={{ maxWidth: '560px', margin: '0 auto' }}>
+            <div class="group-label">Running sessions</div>
+            <SessionList />
+          </div>
+        )}
       </div>
     );
   }
@@ -421,6 +436,7 @@ export function runSnippetPicker() {
 }
 
 export async function insertSnippet(command: string, run: boolean) {
+  if (!activeController()) return void toast('Open a terminal first', 'error');
   const vars = snippetVars(command);
   let values: Record<string, string> = {};
   if (vars.length) {
@@ -428,11 +444,7 @@ export async function insertSnippet(command: string, run: boolean) {
     if (!r) return;
     values = r;
   }
-  const cmd = fillSnippet(command, values);
-  const c = activeController();
-  if (!c) return;
-  c.sendText(cmd.replace(/\n/g, '\r') + (run ? '\r' : ''));
-  c.focus();
+  insertIntoTerminal(fillSnippet(command, values), run);
 }
 
 // ------------------------------------------------------------------ host key / auth prompts from the SSH connection

@@ -112,8 +112,8 @@ export function HostList({ onPick }: { onPick?: () => void }) {
                 >
                   <span class="host-color" style={{ background: h.color || 'transparent' }} />
                   <div class="grow">
-                    <div class="name truncate row" style={{ gap: '6px' }}>
-                      {h.name}
+                    <div class="name row" style={{ gap: '6px' }}>
+                      <span class="truncate">{h.name}</span>
                       {openCount(h.id) > 0 && <span class="dot green" title={`${openCount(h.id)} open`} />}
                       {h.shared && <Share2 size={11} class="faint" />}
                     </div>
@@ -151,7 +151,7 @@ export function HostsPage() {
         <h1>
           <Server size={22} /> Hosts
         </h1>
-        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '200px' }} />
+        <input class="filter" placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         {me.value?.features.allowUserHosts && (
           <>
             <button onClick={() => (importOpen.value = true)}>
@@ -173,8 +173,8 @@ export function HostsPage() {
             <div class="card" key={h.id} style={{ borderTop: h.color ? `3px solid ${h.color}` : undefined }}>
               <div class="row between">
                 <h3 class="truncate" style={{ margin: 0 }}>
-                  {h.favorite && <Star size={14} fill="var(--yellow)" color="var(--yellow)" />}
-                  {h.name}
+                  {h.favorite && <Star size={14} fill="var(--yellow)" color="var(--yellow)" style={{ flexShrink: 0 }} />}
+                  <span class="truncate">{h.name}</span>
                 </h3>
                 {h.group && <span class="badge">{h.group}</span>}
               </div>
@@ -192,7 +192,7 @@ export function HostsPage() {
                 ))}
               </div>
               <div class="faint small mt">Last connected {timeAgo(h.lastConnectedAt)}</div>
-              <div class="row wrap mt">
+              <div class="row wrap mt" style={{ gap: '4px' }}>
                 <button class="primary sm" onClick={() => openTerminal(h)}>
                   <TerminalSquare size={14} /> Connect
                 </button>
