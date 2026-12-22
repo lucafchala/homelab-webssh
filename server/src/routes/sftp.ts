@@ -1,4 +1,5 @@
 import path from 'node:path/posix';
+import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { FileEntry, SFTPWrapper, Stats } from 'ssh2';
 import { z } from 'zod';
@@ -55,6 +56,51 @@ const p = {
     new Promise<void>((res, rej) => s.writeFile(f, data, mode !== undefined ? { mode } : {}, (e) => (e ? rej(e) : res()))),
   readFile: (s: SFTPWrapper, f: string) => new Promise<Buffer>((res, rej) => s.readFile(f, (e, d) => (e ? rej(e) : res(d)))),
 };
+
+const isDenied = (err: unknown) => (err as { code?: number }).code === 3;
+
+/** Where to write the new contents of a file: a temp file that then replaces it, or (staged: null) the file itself. */
+interface Replacement {
+  dest: string;
+  staged: string | null;
+  /** The file being replaced, if there is one. */
+  st: Stats | null;
+}
+
+/**
+ * Prepare to replace (or create) a file without touching it: an empty temp file next to it, already with the
+ * right mode and owner. Falls back to writing in place when the directory is not writable, or when we may not
+ * hand the file back to its owner (a service may be the one reading it).
+ */
+async function stage(s: SFTPWrapper, file: string, st: Stats | null, mode: number): Promise<Replacement> {
+  // Renaming over a symlink would replace the link and leave the real file as it was: write to its target.
+  const dest = st ? await p.realpath(s, file) : file;
+  const staged = path.join(path.dirname(dest), `.${path.basename(dest)}.webssh-${randomToken(6)}`);
+  try {
+    await p.writeFile(s, staged, Buffer.alloc(0), mode);
+    const own = st && (await p.stat(s, staged));
+    if (st && own && (own.uid !== st.uid || own.gid !== st.gid)) await p.chown(s, staged, st.uid, st.gid);
+    await p.chmod(s, staged, mode).catch(() => {});
+    return { dest, staged, st };
+  } catch (err) {
+    await p.unlink(s, staged).catch(() => {});
+    if (isDenied(err) && st) return { dest, staged: null, st };
+    throw err;
+  }
+}
+
+async function commit(s: SFTPWrapper, r: Replacement): Promise<void> {
+  const { staged, dest } = r;
+  if (!staged) return;
+  await p.posixRename(s, staged, dest).catch(async () => {
+    await p.unlink(s, dest).catch(() => {});
+    await p.rename(s, staged, dest);
+  });
+}
+
+async function discard(s: SFTPWrapper, r: Replacement): Promise<void> {
+  if (r.staged) await p.unlink(s, r.staged).catch(() => {});
+}
 
 function sftpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
@@ -225,18 +271,30 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
             throw conflict(`${name} already exists`, 'EXISTS');
           }
         }
-        let size = 0;
-        await new Promise<void>((resolve, reject) => {
-          const ws = sftp.createWriteStream(target, { mode: 0o644 });
-          part.file.on('data', (c: Buffer) => (size += c.length));
-          part.file.on('error', reject);
-          ws.on('error', reject);
-          ws.on('close', () => resolve());
-          part.file.pipe(ws);
+        // null: nothing there yet, or a dangling link.
+        const st = await p.stat(sftp, target).catch(() => null);
+        if (st && typeOf(st.mode) !== 'file') {
+          part.file.resume();
+          throw conflict(`${name} exists and is not a regular file`);
+        }
+        // An upload can stop halfway (over the limit, lost connection): the file being replaced stays until the
+        // new one is complete.
+        const mode = st ? st.mode & 0o7777 : 0o644;
+        const repl = await stage(sftp, target, st, mode).catch((err: unknown) => {
+          part.file.resume();
+          throw err;
         });
-        if (part.file.truncated) {
-          await p.unlink(sftp, target).catch(() => {});
-          throw new HttpError(413, `${name} exceeds the upload limit`);
+        let size = 0;
+        part.file.on('data', (c: Buffer) => (size += c.length));
+        try {
+          // The stream sets the mode again when it opens the file (0666 unless told otherwise).
+          await pipeline(part.file, sftp.createWriteStream(repl.staged ?? repl.dest, { mode }));
+          if (part.file.truncated) throw new HttpError(413, `${name} exceeds the upload limit`);
+          await commit(sftp, repl);
+        } catch (err) {
+          await discard(sftp, repl);
+          if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') throw new HttpError(413, `${name} exceeds the upload limit`);
+          throw err;
         }
         uploaded.push({ name, size });
         audit.write({ ...actor(req), action: 'sftp.upload', target: `${host.name}:${target}`, details: { size } });
@@ -251,7 +309,7 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
     return withSftp(req, async (sftp, host, lease) => {
       if (q.sudo === '1') {
         if (!host.use_sudo) throw badRequest('sudo is not enabled for this host');
-        const r = await ctx.ssh.exec(lease.conn, `sudo -n stat -c %Y -- ${shq(q.path)} && sudo -n cat -- ${shq(q.path)}`, {
+        const r = await ctx.ssh.exec(lease.conn, `sudo -n stat -Lc %Y -- ${shq(q.path)} && sudo -n cat -- ${shq(q.path)}`, {
           timeoutMs: 20_000,
           maxBytes: MAX_EDIT_BYTES + 64,
         });
@@ -285,10 +343,20 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
       const data = Buffer.from(body.content, 'utf8');
       if (body.sudo) {
         if (!host.use_sudo) throw badRequest('sudo is not enabled for this host');
+        // -L: the file a link points to is the one read and written.
+        const mtimeOf = async () => {
+          const s = await ctx.ssh.exec(lease.conn, `sudo -n stat -Lc %Y -- ${shq(body.path)}`, { timeoutMs: 20_000 });
+          if (s.code !== 0) throw badRequest(s.stderr.trim() || 'sudo stat failed (passwordless sudo required)');
+          return Number(s.stdout.trim());
+        };
+        if (body.expectedMtime !== undefined && (await mtimeOf()) !== body.expectedMtime) {
+          throw conflict('The file changed on the server since you opened it', 'MODIFIED');
+        }
         const r = await ctx.ssh.exec(lease.conn, `sudo -n tee -- ${shq(body.path)} > /dev/null`, { stdin: data, timeoutMs: 30_000 });
         if (r.code !== 0) throw badRequest(r.stderr.trim() || 'sudo write failed (passwordless sudo required)');
         audit.write({ ...actor(req), action: 'sftp.write', target: `${host.name}:${body.path}`, details: { sudo: true, size: data.length } });
-        return { ok: true };
+        // Saved either way: without the new date, the next save just asks before overwriting.
+        return { ok: true, mtime: await mtimeOf().catch(() => undefined), size: data.length };
       }
       let st: Stats | null = null;
       try {
@@ -300,25 +368,13 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
         throw conflict('The file changed on the server since you opened it', 'MODIFIED');
       }
       const mode = st ? st.mode & 0o7777 : 0o644;
-      // Renaming over a symlink would replace the link and leave the real file as it was: write to its target.
-      const dest = st ? await p.realpath(sftp, body.path) : body.path;
-      // Atomic replace: write a temp file next to it, then rename over the original.
-      const tmp = path.join(path.dirname(dest), `.${path.basename(dest)}.webssh-${randomToken(6)}`);
+      const repl = await stage(sftp, body.path, st, mode);
       try {
-        await p.writeFile(sftp, tmp, data, mode);
-        // The new file is ours; give it the original owner (a service may be the one reading it).
-        const own = st && (await p.stat(sftp, tmp));
-        if (st && own && (own.uid !== st.uid || own.gid !== st.gid)) await p.chown(sftp, tmp, st.uid, st.gid);
-        await p.chmod(sftp, tmp, mode).catch(() => {});
-        await p.posixRename(sftp, tmp, dest).catch(async () => {
-          await p.unlink(sftp, dest).catch(() => {});
-          await p.rename(sftp, tmp, dest);
-        });
+        await p.writeFile(sftp, repl.staged ?? repl.dest, data);
+        await commit(sftp, repl);
       } catch (err) {
-        await p.unlink(sftp, tmp).catch(() => {});
-        // Directory not writable, or not allowed to hand the file back to its owner: write in place.
-        if ((err as { code?: number }).code === 3 && st) await p.writeFile(sftp, dest, data);
-        else throw err;
+        await discard(sftp, repl);
+        throw err;
       }
       const after = await p.stat(sftp, body.path);
       audit.write({ ...actor(req), action: 'sftp.write', target: `${host.name}:${body.path}`, details: { size: data.length } });
