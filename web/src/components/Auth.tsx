@@ -3,7 +3,7 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { Fingerprint, KeyRound, LogOut, ShieldCheck, TerminalSquare } from 'lucide-preact';
 import { api, ApiError, withReauth } from '../api';
 import { authPhase, loadMe, loginBanner, me, promptDialog } from '../state';
-import { CopyButton } from './common';
+import { CopyButton, focusOnMount } from './common';
 
 function Logo() {
   return (
@@ -189,7 +189,7 @@ export function LoginScreen() {
                     autoComplete="one-time-code"
                     placeholder="123456"
                     maxLength={11}
-                    autoFocus
+                    ref={focusOnMount}
                     required
                   />
                 </label>
@@ -400,7 +400,7 @@ export function SecondFactorSetup({ onDone }: { onDone?: () => void }) {
           </a>
           <label>
             Enter the 6-digit code to confirm
-            <input class="otp-input" value={code} onInput={(e) => setCode(e.currentTarget.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required />
+            <input class="otp-input" value={code} onInput={(e) => setCode(e.currentTarget.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} ref={focusOnMount} required />
           </label>
           <button class="primary" disabled={code.length !== 6}>
             Enable

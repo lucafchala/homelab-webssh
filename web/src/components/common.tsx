@@ -1,21 +1,69 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Check, Copy, CornerDownLeft, TerminalSquare, X } from 'lucide-preact';
-import { dialog, toast, toasts } from '../state';
+import { confirmDialog, dialog, toast, toasts } from '../state';
 import { copyText, classNames } from '../util';
 import { activeController } from '../terminal/engine';
 
-export function Modal(props: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; size?: 'normal' | 'wide' | 'full'; icon?: ComponentChildren }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+/** Focuses the element when it is added. The `autofocus` attribute only works once per page load. */
+export const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
+const openDialogs: symbol[] = [];
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"], [contenteditable="true"]';
+
+/**
+ * Keyboard behaviour shared by every dialog: takes the focus (keys must not reach the terminal behind it),
+ * keeps Tab inside, gives the focus back, and only the topmost one answers Esc.
+ */
+export function useDialog(onClose: () => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const id = Symbol();
+    const before = document.activeElement as HTMLElement | null;
+    openDialogs.push(id);
+    (el.querySelector<HTMLElement>('[autofocus]') ?? el).focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== id || e.defaultPrevented || e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close.current();
+      } else if (e.key === 'Tab') {
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+        const at = document.activeElement;
+        const edge = e.shiftKey ? items[0] : items[items.length - 1];
+        if (!items.length || at === edge || !el.contains(at) || (e.shiftKey && at === el)) {
+          e.preventDefault();
+          (e.shiftKey ? items[items.length - 1] : items[0])?.focus();
+        }
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props.onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      openDialogs.splice(openDialogs.indexOf(id), 1);
+      // Whoever closed the dialog may already have moved the focus (e.g. to the terminal).
+      if (el.contains(document.activeElement) || document.activeElement === document.body) before?.focus();
+    };
+  }, []);
+  return box;
+}
+
+/** Closes a form, asking first when that would throw away what was typed. */
+export async function closeForm(dirty: boolean, close: () => void) {
+  if (!dirty || (await confirmDialog({ title: 'Discard unsaved changes?', danger: true, confirmText: 'Discard' }))) close();
+}
+
+export function Modal(props: { title: ComponentChildren; onClose: () => void; children: ComponentChildren; footer?: ComponentChildren; size?: 'normal' | 'wide' | 'full'; icon?: ComponentChildren }) {
+  const box = useDialog(props.onClose);
+  const titleId = useId();
   return (
     <div class="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div class={classNames('modal', props.size === 'wide' && 'wide', props.size === 'full' && 'full')} role="dialog" aria-modal="true">
+      <div class={classNames('modal', props.size === 'wide' && 'wide', props.size === 'full' && 'full')} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box} tabIndex={-1}>
         <div class="modal-head">
-          <h2>
+          <h2 id={titleId}>
             {props.icon}
             {props.title}
           </h2>
@@ -54,6 +102,7 @@ export function DialogHost() {
   };
   return (
     <Modal
+      key={d.id}
       title={d.title}
       onClose={() => close(null)}
       footer={

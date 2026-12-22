@@ -104,6 +104,8 @@ export interface DialogField {
   required?: boolean;
 }
 export interface DialogSpec {
+  /** A new dialog in place of another must be a new element, or it would not take the focus. */
+  id: number;
   title: string;
   message?: string;
   confirmText?: string;
@@ -115,15 +117,16 @@ export interface DialogSpec {
   resolve: (v: Record<string, string> | null) => void;
 }
 export const dialog = signal<DialogSpec | null>(null);
+let dialogId = 0;
 
-export function confirmDialog(spec: Omit<DialogSpec, 'resolve' | 'fields'>): Promise<boolean> {
+export function confirmDialog(spec: Omit<DialogSpec, 'id' | 'resolve' | 'fields'>): Promise<boolean> {
   return new Promise((resolve) => {
-    dialog.value = { ...spec, resolve: (v) => resolve(v !== null) };
+    dialog.value = { ...spec, id: ++dialogId, resolve: (v) => resolve(v !== null) };
   });
 }
 
-export function promptDialog(spec: Omit<DialogSpec, 'resolve'>): Promise<Record<string, string> | null> {
+export function promptDialog(spec: Omit<DialogSpec, 'id' | 'resolve'>): Promise<Record<string, string> | null> {
   return new Promise((resolve) => {
-    dialog.value = { ...spec, resolve };
+    dialog.value = { ...spec, id: ++dialogId, resolve };
   });
 }

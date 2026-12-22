@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Bot, Braces, CircleHelp, FolderOpen, Gauge, KeyRound, Search, Server, Settings, Shield, TerminalSquare, Video } from 'lucide-preact';
+import { Bot, Braces, CircleHelp, FolderOpen, Gauge, KeyRound, Search, Server, Settings, Shield, TerminalSquare, Video, X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { aiSeed, go, helpQuery, hosts, isAdmin, me, paletteOpen, sidePanel, snippets } from '../state';
 import { activate, openTerminal, tabs } from '../terminal/engine';
 import { openDashboard, openFiles } from './Hosts';
+import { useDialog } from './common';
 import { insertSnippet } from './Terminal';
 
 interface Item {
@@ -16,14 +17,15 @@ interface Item {
 }
 
 export function Palette() {
+  return paletteOpen.value ? <PaletteDialog /> : null;
+}
+
+function PaletteDialog() {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const close = () => {
-    paletteOpen.value = false;
-    setQ('');
-    setSel(0);
-  };
+  const close = () => (paletteOpen.value = false);
+  const box = useDialog(close);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
@@ -63,7 +65,6 @@ export function Palette() {
     listRef.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
-  if (!paletteOpen.value) return null;
   const choose = (i: Item | undefined) => {
     if (!i) return;
     close();
@@ -71,10 +72,11 @@ export function Palette() {
   };
   return (
     <div class="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal palette">
+      <div class="modal palette" role="dialog" aria-modal="true" aria-label="Command palette" ref={box} tabIndex={-1}>
         <div style={{ position: 'relative' }}>
           <input
             autoFocus
+            aria-label="Search commands"
             placeholder="Connect to a host, open files, run a snippet, search help…"
             value={q}
             onInput={(e) => setQ(e.currentTarget.value)}
@@ -82,11 +84,14 @@ export function Palette() {
               if (e.key === 'ArrowDown') (e.preventDefault(), setSel(Math.min(filtered.length - 1, sel + 1)));
               else if (e.key === 'ArrowUp') (e.preventDefault(), setSel(Math.max(0, sel - 1)));
               else if (e.key === 'Enter') choose(filtered[sel]);
-              else if (e.key === 'Escape') close();
             }}
             style={{ paddingLeft: '40px' }}
           />
           <Search size={16} style={{ position: 'absolute', left: '14px', top: '17px', color: 'var(--text-faint)' }} />
+          {/* On a phone the palette fills the screen: no backdrop to tap and no Esc key. */}
+          <button class="ghost icon show-mobile" style={{ position: 'absolute', right: '6px', top: '6px' }} onClick={close} aria-label="Close">
+            <X size={18} />
+          </button>
         </div>
         <div class="palette-list" ref={listRef}>
           {filtered.map((i, idx) => (

@@ -8,7 +8,7 @@ import {
 } from '../terminal/engine';
 import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel } from '../state';
 import { classNames, fillSnippet, isTouch, snippetVars, timeAgo } from '../util';
-import { Modal } from './common';
+import { focusOnMount, Modal } from './common';
 import { promptDialog } from '../state';
 import { snippetPickerOpen } from './Snippets';
 
@@ -205,16 +205,21 @@ function SearchBar({ onClose }: { onClose: () => void }) {
     if (dir === 'next') c.search.findNext(q, opts);
     else c.search.findPrevious(q, opts);
   };
+  const close = () => {
+    c?.search.clearDecorations();
+    onClose();
+    c?.focus();
+  };
   return (
     <div class="term-search">
       <input
-        autoFocus
+        ref={focusOnMount}
         placeholder="Search scrollback…"
         value={q}
         onInput={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') find(e.shiftKey ? 'prev' : 'next');
-          if (e.key === 'Escape') onClose();
+          if (e.key === 'Escape') close();
         }}
       />
       <button class="sm icon" onClick={() => find('prev')} title="Previous">
@@ -223,7 +228,7 @@ function SearchBar({ onClose }: { onClose: () => void }) {
       <button class="sm icon" onClick={() => find('next')} title="Next">
         <ArrowDown size={14} />
       </button>
-      <button class="sm icon ghost" onClick={() => (c?.search.clearDecorations(), onClose())}>
+      <button class="sm icon ghost" onClick={close} title="Close search">
         <X size={14} />
       </button>
     </div>
@@ -440,12 +445,14 @@ export function TerminalPrompts() {
   const done = (payload: { accept?: boolean; responses?: string[] | null }) => {
     c?.answer(p.requestId, payload);
     pendingPrompt.value = null;
-    setTimeout(() => c?.focus(), 50);
+    // The next prompt (password after host key) may already be up: typing must land there.
+    setTimeout(() => !pendingPrompt.value && c?.focus(), 50);
   };
   if (p.kind === 'hostkey') {
     const m = p.msg;
     return (
       <Modal
+        key={p.requestId}
         title="Verify host key"
         onClose={() => done({ accept: false })}
         footer={
@@ -478,6 +485,7 @@ export function TerminalPrompts() {
   };
   return (
     <Modal
+      key={p.requestId}
       title={m.title || 'Authentication'}
       onClose={() => done({ responses: null })}
       footer={

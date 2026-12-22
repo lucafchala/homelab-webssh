@@ -6,7 +6,7 @@ import { api, uploadFile } from '../api';
 import { confirmDialog, focusHostId, hostById, hosts, me, prefs, promptDialog, toast } from '../state';
 import { activeTab, openTerminal, runOnHost, tabs } from '../terminal/engine';
 import { classNames, formatBytes, formatDate, joinPath, shellQuote } from '../util';
-import { CopyButton, Empty, Modal, Spinner } from './common';
+import { closeForm, CopyButton, Empty, Modal, Spinner } from './common';
 import type { EditorHandle } from './editor';
 
 interface Entry {
@@ -426,10 +426,7 @@ export function EditorModal({ hostId, path, onClose }: { hostId: string; path: s
     return () => editor.current?.destroy();
   }, [path]);
 
-  const close = async () => {
-    if (dirty && !(await confirmDialog({ title: 'Discard unsaved changes?', danger: true, confirmText: 'Discard' }))) return;
-    onClose();
-  };
+  const close = () => closeForm(dirty, onClose);
 
   return (
     <Modal

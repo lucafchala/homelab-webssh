@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Commands that ignore signals no longer outlive their timeout: the answer comes about a second after it, marked as timed out.
 - After a host's address, credentials or pinned key change, new commands, files and terminals connect to the host as it is now. While a terminal was open they kept running on the old machine.
 - Opening a terminal while the dashboard is already connecting to the same host shows the host-key or password prompt instead of failing with the dashboard's error.
+- Dialogs take the keyboard: the command palette, prompts, the 2FA code and the scrollback search are ready to type in without a click (what was typed used to go to the terminal behind). Tab stays inside the dialog, Esc closes only the topmost one, and leaving a host, snippet or file with unsaved changes asks first.
+- The command palette has a close button on phones, where it fills the screen.
 
 ### Changed
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.

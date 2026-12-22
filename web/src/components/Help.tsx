@@ -4,8 +4,8 @@ import { api } from '../api';
 import { aiSeed, helpQuery, hostById, me, sidePanel } from '../state';
 import { activeController, activeTab, tabs } from '../terminal/engine';
 import type { CommandHelp, HelpAnswer, KeySheet, Recipe, TldrPage } from '../types';
-import { debounce } from '../util';
-import { CommandLine, Spinner } from './common';
+import { debounce, isTouch } from '../util';
+import { CommandLine, focusOnMount, Spinner } from './common';
 
 interface IndexData {
   categories: string[];
@@ -259,7 +259,8 @@ export function HelpPanel() {
       <div style={{ position: 'relative' }}>
         <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
         <input
-          autoFocus
+          // On touch the on-screen keyboard would cover half of the guide.
+          ref={isTouch() ? undefined : focusOnMount}
           value={q}
           onInput={(e) => setQ(e.currentTarget.value)}
           placeholder="Command or task… e.g. tar, what is using port 80"

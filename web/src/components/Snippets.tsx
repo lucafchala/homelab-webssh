@@ -5,7 +5,7 @@ import { api } from '../api';
 import { confirmDialog, hosts, isAdmin, loadSnippets, promptDialog, snippets, toast } from '../state';
 import type { ExecResult, Snippet } from '../types';
 import { classNames, fillSnippet, snippetVars } from '../util';
-import { CopyButton, Empty, Modal } from './common';
+import { closeForm, CopyButton, Empty, Modal } from './common';
 import { insertSnippet } from './Terminal';
 
 export const snippetPickerOpen = signal(false);
@@ -48,7 +48,8 @@ export function SnippetPicker() {
 }
 
 function SnippetForm({ s, onClose }: { s: Snippet | null; onClose: () => void }) {
-  const [f, setF] = useState({ name: s?.name ?? '', command: s?.command ?? '', description: s?.description ?? '', tags: s?.tags.join(', ') ?? '', shared: s?.shared ?? false });
+  const [initial] = useState({ name: s?.name ?? '', command: s?.command ?? '', description: s?.description ?? '', tags: s?.tags.join(', ') ?? '', shared: s?.shared ?? false });
+  const [f, setF] = useState(initial);
   const [error, setError] = useState('');
   const save = async () => {
     try {
@@ -64,7 +65,7 @@ function SnippetForm({ s, onClose }: { s: Snippet | null; onClose: () => void })
   return (
     <Modal
       title={s ? 'Edit snippet' : 'New snippet'}
-      onClose={onClose}
+      onClose={() => closeForm(JSON.stringify(f) !== JSON.stringify(initial), onClose)}
       size="wide"
       footer={
         <>

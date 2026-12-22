@@ -984,6 +984,7 @@ table.table {
   display: flex;
   flex-direction: column;
   max-height: 88vh;
+  outline: none; /* focused when opened; it isn't a control */
 }
 .modal.wide {
   max-width: 900px;

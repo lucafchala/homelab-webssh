@@ -8,7 +8,7 @@ import { confirmDialog, focusHostId, go, hosts, isAdmin, keys, loadHosts, loadKe
 import type { Host } from '../types';
 import { classNames, hostLabel, timeAgo } from '../util';
 import { openTerminal, tabs } from '../terminal/engine';
-import { Empty, Modal, Spinner } from './common';
+import { closeForm, Empty, Modal, Spinner } from './common';
 
 export const editingHost = signal<Host | 'new' | null>(null);
 export const importOpen = signal(false);
@@ -268,7 +268,8 @@ function initialForm(h: Host | null): FormState {
 export function HostFormModal() {
   const target = editingHost.value;
   const existing = target && target !== 'new' ? target : null;
-  const [f, setF] = useState<FormState>(() => initialForm(existing));
+  const [initial] = useState<FormState>(() => initialForm(existing));
+  const [f, setF] = useState(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [test, setTest] = useState<any>(null);
@@ -358,7 +359,7 @@ export function HostFormModal() {
     <Modal
       title={existing ? `Edit ${existing.name}` : 'Add host'}
       icon={<Server size={18} />}
-      onClose={close}
+      onClose={() => closeForm(JSON.stringify(f) !== JSON.stringify(initial), close)}
       size="wide"
       footer={
         <>
