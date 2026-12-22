@@ -6,7 +6,7 @@ A web SSH console is a high-value target: whoever controls it controls your home
 
 | Threat | Mitigations |
 |---|---|
-| Internet scanners / brute force against the login | Cloudflare Tunnel (no inbound port); Cloudflare Access in front (only your email/IdP passes); app login with scrypt password + **mandatory 2FA**; per-account lockout; per-IP failure throttle; global and per-route rate limits; constant-time responses for unknown users |
+| Internet scanners / brute force against the login | Cloudflare Tunnel (no inbound port); Cloudflare Access in front (only your email/IdP passes); app login with scrypt password + **mandatory 2FA**; per-account lockout and per-IP failure throttle, both covering the password **and** the second factor; global and per-route rate limits; constant-time responses for unknown users |
 | Stolen password | 2FA required (TOTP with replay protection, or passkeys); new-device sessions visible and revocable |
 | Lost phone / authenticator | 10 single-use recovery codes (stored hashed); admin "reset 2FA"; CLI break-glass on the host |
 | Phishing | Passkeys (WebAuthn) are origin-bound and unphishable; Access login happens on Cloudflare's domain |
@@ -25,7 +25,7 @@ A web SSH console is a high-value target: whoever controls it controls your home
 - **Root on the WebSSH host or a copy of `.env` + the data volume** gives access to all stored credentials. Protect the machine, keep `.env` at `chmod 600`, and store backups encrypted.
 - If neither `MASTER_KEY` nor `MASTER_KEY_FILE` (a path to a file holding the key, e.g. a Docker secret) is set, an auto-generated key is stored **inside** the data volume (`master.key`) — then a copy of the volume alone is enough. Always set `MASTER_KEY` (the install guide does).
 - An admin account can see the audit log and manage users, but cannot read other users' stored secrets through the UI/API.
-- The risk classifier is a **guard rail, not a sandbox**. Read the commands you approve.
+- The risk classifier is a **guard rail, not a sandbox**. It reads a command as the shell would (quotes, `${x:-…}`, `{a,b}`) and asks when it can't tell, but it doesn't run a shell. Read the commands you approve.
 
 ## Hardening checklist
 

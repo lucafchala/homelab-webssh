@@ -108,7 +108,7 @@ export class TerminalSession {
       });
       if (this.isClosed()) {
         this.stream.close();
-        this.lease.release();
+        this.lease?.release(); // close() already released it
         return;
       }
       conn.once('closed', () => this.close('Connection lost'));

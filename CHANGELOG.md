@@ -7,12 +7,21 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 - Mobile key bar: Ctrl/Alt now also modify the bar's own keys (arrows, Home/End, PgUp/PgDn, Del, F1–F12, Tab) instead of staying armed and hijacking the next typed letter; added a **Shift** key (Shift+Tab = back-tab); modifier buttons expose `aria-pressed`.
 - File manager: the "Empty folder" message spans the whole table again instead of being squeezed into the first column.
+- File editor: saving through a symlink updates the file it points to instead of replacing the link, and the file keeps its owner and group.
+- Closing a terminal while its shell is still opening is no longer audited as a failed `terminal.open`.
+- Session recordings: a full disk stops the recording (and logs it) instead of crashing the server with every open terminal; recordings cut short by a restart are closed at startup, so `RECORDINGS_RETENTION_DAYS` applies to them too.
+- Terminals: a client that vanished without closing (phone out of range) is dropped after about 100 s without an answer, instead of holding back the output for the other devices attached to the session.
+- Commands that ignore signals no longer outlive their timeout: the answer comes about a second after it, marked as timed out.
+- After a host's address, credentials or pinned key change, new commands, files and terminals connect to the host as it is now. While a terminal was open they kept running on the old machine.
+- Opening a terminal while the dashboard is already connecting to the same host shows the host-key or password prompt instead of failing with the dashboard's error.
 
 ### Changed
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 
 ### Security
 - Patched transitive advisories in `ws` (high), `fast-uri`, `ip-address` and `semver`.
+- Command risk classifier: options hidden by shell quoting or expansion (`find . "-delete"`, `sort "-o" f`), GNU abbreviations (`--outp=f`) and a few options that write files or run programs (`less -o`, `man -P`, `journalctl --cursor-file`…) no longer count as read-only, so *auto-run read-only* always asks for them. `rm "-rf" /` is now dangerous.
+- Wrong 2FA codes now lock the account. Entering the right password cleared the failure counters, so someone who had the password could guess codes without ever reaching the lockout; an existing lock now also applies to the second step.
 
 ## [1.0.0] — 2026-10-02
 

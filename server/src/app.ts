@@ -63,7 +63,7 @@ export async function buildApp(config: Config, opts: BuildOptions = {}): Promise
   const vault = new Vault(mk.key);
   const audit = new Audit(db, app.log);
   const settings = new AppSettingsStore(db, config, vault);
-  const recorder = new Recorder(db, config.dataDir);
+  const recorder = new Recorder(db, config.dataDir, app.log);
   const ssh = new SshManager({ db, vault, log: app.log, audit, targetAllowlist: new CidrList(config.sshTargetAllowlist) });
   const terminals = new TerminalManager(
     { db, ssh, audit, recorder, settings, log: app.log },

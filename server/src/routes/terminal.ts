@@ -19,6 +19,8 @@ const Control = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping') }),
 ]);
 
+const MAX_MISSED_PONGS = 3;
+
 /**
  * Terminal WebSocket protocol
  *   client → server: JSON text frames (Control) and binary frames (raw keystrokes)
@@ -78,11 +80,18 @@ export function registerTerminalRoutes(app: FastifyInstance, ctx: AppContext, gu
       if (!ctx.sessions.check(sessionToken, Date.now() - lastInputAt < 60_000)) socket.close(4001, 'Signed out');
     }, 30_000);
 
+    // A client that vanished without closing (phone out of range) would hold back the output for everyone else
+    // attached to the session. Several misses, because on a slow link the ping waits behind buffered output.
+    let missed = 0;
     const heartbeat = setInterval(() => {
-      if (socket.readyState === socket.OPEN) socket.ping();
+      if (socket.readyState !== socket.OPEN) return;
+      if (missed++ >= MAX_MISSED_PONGS) return socket.terminate();
+      socket.ping();
     }, 25_000);
+    socket.on('pong', () => (missed = 0));
 
     socket.on('message', (raw: RawData, isBinary: boolean) => {
+      missed = 0;
       if (isBinary) {
         lastInputAt = Date.now();
         session?.input(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer));

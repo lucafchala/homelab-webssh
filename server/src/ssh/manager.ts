@@ -75,6 +75,8 @@ const MAX_JUMP_DEPTH = 4;
 export class SshConnection extends EventEmitter {
   leases = 0;
   closed = false;
+  /** No new leases: the host changed or the connection is ending. Whoever already holds a lease keeps it. */
+  retired = false;
   readonly createdAt = Date.now();
   private idleTimer: NodeJS.Timeout | null = null;
   private sftpPromise: Promise<SFTPWrapper> | null = null;
@@ -109,6 +111,7 @@ export class SshConnection extends EventEmitter {
         released = true;
         this.leases--;
         if (this.leases <= 0 && !this.closed) {
+          if (this.retired) return this.end();
           this.idleTimer = setTimeout(() => this.end(), IDLE_CLOSE_MS);
           this.idleTimer.unref();
         }
@@ -135,7 +138,14 @@ export class SshConnection extends EventEmitter {
     return this.sftpPromise;
   }
 
+  /** Stop sharing this connection; close it now if unused, otherwise when the last lease is released. */
+  retire(): void {
+    this.retired = true;
+    if (this.leases <= 0) this.end();
+  }
+
   end(): void {
+    this.retired = true;
     if (this.closed) return;
     this.client.end();
     // Hard stop if the server does not close in time.
@@ -162,8 +172,11 @@ export interface ExecResult {
 }
 
 export class SshManager {
+  /** The connection new leases share, per user+host. */
   private readonly conns = new Map<string, SshConnection>();
-  private readonly pending = new Map<string, Promise<SshConnection>>();
+  /** Every open connection, including retired ones that a terminal still uses. */
+  private readonly open = new Set<SshConnection>();
+  private readonly pending = new Map<string, { promise: Promise<SshConnection>; interactive: boolean }>();
 
   constructor(
     private readonly deps: { db: Db; vault: Vault; log: FastifyBaseLogger; audit: Audit; targetAllowlist: CidrList },
@@ -176,15 +189,22 @@ export class SshManager {
     const host = Hosts.accessible(this.deps.db, userId, hostId);
     if (!host) throw new SshError('NOT_FOUND', 'Host not found');
     const key = `${userId}:${hostId}`;
-    const existing = this.conns.get(key);
-    if (existing && !existing.closed) return existing.acquire();
-    let p = this.pending.get(key);
-    if (!p) {
-      p = this.connect(key, userId, host, interaction, depth, [...chain, hostId]).finally(() => this.pending.delete(key));
-      this.pending.set(key, p);
+    const interactive = interaction !== NON_INTERACTIVE;
+    for (;;) {
+      const existing = this.conns.get(key);
+      if (existing && !existing.closed && !existing.retired) return existing.acquire();
+      const p = this.pending.get(key);
+      if (!p) break;
+      try {
+        return (await p.promise).acquire();
+      } catch (err) {
+        // The attempt we joined could not ask anyone (dashboard stats). We can, so try again ourselves.
+        if (!interactive || p.interactive) throw err;
+      }
     }
-    const conn = await p;
-    return conn.acquire();
+    const promise = this.connect(key, userId, host, interaction, depth, [...chain, hostId]).finally(() => this.pending.delete(key));
+    this.pending.set(key, { promise, interactive });
+    return (await promise).acquire();
   }
 
   private async resolveTarget(host: HostRow): Promise<string> {
@@ -397,7 +417,9 @@ export class SshManager {
         clearTimers();
         const conn = new SshConnection(key, userId, host, client, parent);
         this.conns.set(key, conn);
+        this.open.add(conn);
         conn.once('closed', () => {
+          this.open.delete(conn);
           if (this.conns.get(key) === conn) this.conns.delete(key);
           log.info({ host: host.name, userId }, 'ssh connection closed');
         });
@@ -457,6 +479,21 @@ export class SshManager {
         let timedOut = false;
         let code: number | null = null;
         let signal: string | null = null;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve({
+            code,
+            signal,
+            stdout: Buffer.concat(out).toString('utf8'),
+            stderr: Buffer.concat(errOut).toString('utf8'),
+            truncated,
+            timedOut,
+            durationMs: Date.now() - started,
+          });
+        };
         const timer = setTimeout(() => {
           timedOut = true;
           try {
@@ -465,6 +502,8 @@ export class SshManager {
             /* not all servers support signals */
           }
           stream.close();
+          // sshd only confirms the close once the command exits, and a command can ignore the signals.
+          setTimeout(finish, 1000).unref();
         }, timeoutMs);
         stream.on('data', (d: Buffer) => {
           if (outLen < maxBytes) out.push(d.subarray(0, maxBytes - outLen));
@@ -480,18 +519,7 @@ export class SshManager {
           code = c;
           signal = s ?? null;
         });
-        stream.on('close', () => {
-          clearTimeout(timer);
-          resolve({
-            code,
-            signal,
-            stdout: Buffer.concat(out).toString('utf8'),
-            stderr: Buffer.concat(errOut).toString('utf8'),
-            truncated,
-            timedOut,
-            durationMs: Date.now() - started,
-          });
-        });
+        stream.on('close', finish);
         if (opts.stdin !== undefined) stream.end(opts.stdin);
         else stream.end();
       });
@@ -508,21 +536,24 @@ export class SshManager {
     }
   }
 
-  /** Drop pooled connections for a host (e.g. after its credentials changed). */
+  /**
+   * Stop using the current connections to a host (address, credentials or pinned key changed). Open terminals
+   * keep theirs until they close; anything new connects again, to the host as it is now.
+   */
   closeHost(hostId: string): void {
-    for (const c of this.conns.values()) if (c.host.id === hostId && c.leases === 0) c.end();
+    for (const c of this.open) if (c.host.id === hostId) c.retire();
   }
 
   closeUser(userId: string): void {
-    for (const c of this.conns.values()) if (c.userId === userId) c.end();
+    for (const c of this.open) if (c.userId === userId) c.end();
   }
 
   closeAll(): void {
-    for (const c of this.conns.values()) c.end();
+    for (const c of this.open) c.end();
   }
 
   list() {
-    return [...this.conns.values()].map((c) => ({ userId: c.userId, hostId: c.host.id, hostName: c.host.name, leases: c.leases, createdAt: c.createdAt }));
+    return [...this.open].map((c) => ({ userId: c.userId, hostId: c.host.id, hostName: c.host.name, leases: c.leases, createdAt: c.createdAt }));
   }
 }
 

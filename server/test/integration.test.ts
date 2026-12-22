@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { FastifyInstance } from 'fastify';
 import { loadConfig } from '../src/config.js';
@@ -13,8 +13,8 @@ import { Client } from './helpers/client.js';
 
 const PASSWORD = 'Correct-Horse-Battery-9';
 
-function openTerminal(base: string, client: Client) {
-  const ws = new WebSocket(base.replace('http', 'ws') + '/api/terminal/ws', { headers: { origin: base, cookie: client.cookieHeader() } });
+function openTerminal(base: string, client: Client, opts: WebSocket.ClientOptions = {}) {
+  const ws = new WebSocket(base.replace('http', 'ws') + '/api/terminal/ws', { headers: { origin: base, cookie: client.cookieHeader() }, ...opts });
   const messages: any[] = [];
   let output = '';
   const waiters: (() => void)[] = [];
@@ -329,6 +329,103 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('SFTP save keeps symlinks and the file owner', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-sftp-'));
+    const real = path.join(dir, 'real', 'site.conf');
+    const link = path.join(dir, 'enabled.conf');
+    fs.mkdirSync(path.dirname(real));
+    fs.writeFileSync(real, 'old\n', { mode: 0o640 });
+    fs.symlinkSync('real/site.conf', link);
+    const root = process.getuid?.() === 0;
+    if (root) fs.chownSync(real, 1234, 2345);
+    expect((await c().put(`/api/sftp/${hostId}/write`, { path: link, content: 'new\n' })).status).toBe(200);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(real, 'utf8')).toBe('new\n');
+    const st = fs.statSync(real);
+    expect(st.mode & 0o7777).toBe(0o640);
+    if (root) expect([st.uid, st.gid]).toEqual([1234, 2345]);
+    expect(fs.readdirSync(path.dirname(real))).toEqual(['site.conf']);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('after a host is edited, nothing new runs on the old machine', async () => {
+    const other = await startSshd();
+    fs.copyFileSync(sshd.authorizedKeys, other.authorizedKeys);
+    const h = { name: 'moves', hostname: '127.0.0.1', port: sshd.port, username: sshd.user, authType: 'key', keyId };
+    const id = (await c().post('/api/hosts', h)).json.id;
+    try {
+      const fp = (await c().post(`/api/hosts/${id}/test`)).json.hostKey.fingerprint;
+      expect((await c().post(`/api/hosts/${id}/test`, { trustFingerprint: fp })).json.ok).toBe(true);
+      const t = openTerminal(base, c());
+      await t.opened;
+      t.ws.send(JSON.stringify({ type: 'open', hostId: id, cols: 80, rows: 24 }));
+      await t.until(() => t.messages.some((m) => m.type === 'ready'));
+
+      expect((await c().put(`/api/hosts/${id}`, { ...h, port: other.port })).status).toBe(200);
+      const r = await c().post(`/api/hosts/${id}/exec`, { command: 'echo $SSH_CONNECTION' });
+      expect(r.status, r.text).toBe(409); // new machine, key not trusted yet
+      // The terminal that was already open keeps its connection…
+      t.ws.send(Buffer.from('echo still-$((40+2))\r'));
+      await t.until(() => t.output.includes('still-42'));
+      expect(ctx.ssh.list().filter((x) => x.hostId === id)).toHaveLength(1);
+      // …which goes away with it instead of lingering in the pool.
+      t.ws.send(JSON.stringify({ type: 'close' }));
+      await t.until(() => t.messages.some((m) => m.type === 'closed'));
+      await new Promise((res) => setTimeout(res, 300));
+      expect(ctx.ssh.list().filter((x) => x.hostId === id)).toHaveLength(0);
+    } finally {
+      await c().del(`/api/hosts/${id}`);
+      other.stop();
+    }
+  });
+
+  it('a terminal still gets its prompts when the dashboard is already connecting', async () => {
+    const h = await c().post('/api/hosts', { name: 'race', hostname: 'localhost', port: sshd.port, username: sshd.user, authType: 'key', keyId });
+    const user = ctx.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'admin'")!.id;
+    const asked: string[] = [];
+    const [stats, terminal] = await Promise.allSettled([
+      ctx.ssh.lease(user, h.json.id),
+      ctx.ssh.lease(user, h.json.id, { confirmHostKey: async (i) => (asked.push(i.fingerprint), true), prompt: async () => null }),
+    ]);
+    expect(stats.status).toBe('rejected');
+    expect(terminal.status).toBe('fulfilled');
+    expect(asked).toHaveLength(1);
+    if (terminal.status === 'fulfilled') terminal.value.release();
+    await c().del(`/api/hosts/${h.json.id}`);
+  });
+
+  it('drops a terminal client that stopped answering, without ending the shell', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const dead = openTerminal(base, c(), { autoPong: false });
+      const live = openTerminal(base, c());
+      await Promise.all([dead.opened, live.opened]);
+      dead.ws.send(JSON.stringify({ type: 'open', hostId, cols: 80, rows: 24 }));
+      await dead.until(() => dead.messages.some((m) => m.type === 'ready'));
+      const sessionId = dead.messages.find((m) => m.type === 'created').sessionId;
+      live.ws.send(JSON.stringify({ type: 'attach', sessionId }));
+      await live.until(() => live.messages.some((m) => m.type === 'attached'));
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(25_000);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(dead.ws.readyState).toBe(WebSocket.CLOSED);
+      expect(live.ws.readyState).toBe(WebSocket.OPEN);
+      expect(ctx.terminals.get(sessionId)?.clientCount).toBe(1);
+      live.ws.send(JSON.stringify({ type: 'close' }));
+      await live.until(() => live.messages.some((m) => m.type === 'closed'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a hung command that ignores signals still times out', async () => {
+    const t0 = Date.now();
+    const r = await c().post(`/api/hosts/${hostId}/exec`, { command: "trap '' HUP TERM PIPE; echo go; sleep 6; sleep 6", timeoutSec: 1 });
+    expect(r.json.timedOut).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(4000);
+  });
+
   it('installs a key on a host (ssh-copy-id) idempotently', async () => {
     const k2 = await c().post('/api/keys/generate', { name: 'second', type: 'ed25519' });
     const r = await c().post(`/api/keys/${k2.json.id}/install`, { hostId, switchHost: false });
@@ -363,6 +460,22 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     expect(blob).not.toMatch(/PRIVATE KEY|password_enc|private_key_enc|v1:/);
     const raw = ctx.db.get<{ private_key_enc: string }>('SELECT private_key_enc FROM ssh_keys LIMIT 1');
     expect(raw?.private_key_enc.startsWith('v1:')).toBe(true);
+  });
+
+  it('wrong 2FA codes lock the account even when the password is right each time', async () => {
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+    const thief = new Client(base);
+    // Entering the known password again must not clear the count of wrong codes.
+    for (let i = 0; i < 5; i++) {
+      expect((await thief.post('/api/auth/login', { username: 'admin', password: PASSWORD })).status).toBe(200);
+      expect((await thief.post('/api/auth/mfa/totp', { code: '000000' })).status).toBe(401);
+    }
+    expect(ctx.ipThrottle.blocked('127.0.0.1')).toBe(false);
+    // Locked: not even a right code passes on the session that already has the password step.
+    ctx.db.run('UPDATE users SET totp_last_step = NULL');
+    expect((await thief.post('/api/auth/mfa/totp', { code: totp(totpSecret) })).status).toBe(423);
+    expect((await thief.post('/api/auth/login', { username: 'admin', password: PASSWORD })).status).toBe(423);
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
   });
 
   it('locks an account after repeated failures', async () => {

@@ -38,8 +38,8 @@
 | `auth/guards.ts` | `account`, `user`, `admin`, `mfa` preHandlers; cookie helpers |
 | `audit.ts` | Audit log (SQLite + structured log line for fail2ban) |
 | `appSettings.ts` | Admin-editable settings (recording, banner, AI provider) stored in DB, seeded from env |
-| `recorder.ts` | asciicast v2 recordings |
-| `ssh/manager.ts` | Connection pool keyed by `user:host`, leases + idle close, jump hosts via `forwardOut`, host-key TOFU/pinning, auth sequencing (key → password → keyboard-interactive → prompt), target allowlist, `exec()` helper with timeout/caps, `shq()` shell quoting |
+| `recorder.ts` | asciicast v2 recordings; a write error ends only the recording, and rows left open by a restart are closed at startup so retention prunes them |
+| `ssh/manager.ts` | Connection pool keyed by `user:host`, leases + idle close, retirement when the host is edited (open terminals keep their connection, nothing new joins it), jump hosts via `forwardOut`, host-key TOFU/pinning, auth sequencing (key → password → keyboard-interactive → prompt), target allowlist, `exec()` helper with timeout/caps, `shq()` shell quoting |
 | `ssh/terminals.ts` | `TerminalSession`: shell channel ↔ WebSocket clients, headless xterm for screen snapshots on re-attach, grace period, backpressure, recording |
 | `ssh/stats.ts`, `ssh/keys.ts` | Stats script + parsers (stats, docker ps, systemd); key generation/inspection/fingerprints |
 | `routes/*.ts` | HTTP/WS endpoints, one module per area (auth, admin, hosts, keys, terminal, sftp, monitor, snippets+recordings, help, ai) |
@@ -69,7 +69,7 @@ Client → server: JSON text frames, or **binary** frames for keystrokes.
 ```
 
 Server → client: **binary** frames = raw terminal output; JSON events:
-`created {sessionId}` · `status {message}` · `hostkey {fingerprint,keyType,requestId}` · `prompt {title,instructions,prompts[],requestId}` · `ready {recording}` · `attached {status,title}` (followed by a binary screen snapshot) · `title` · `error {code,message}` · `closed {reason,exitCode}` · `pong`. Close code `4001` = login session ended.
+`created {sessionId}` · `status {message}` · `hostkey {fingerprint,keyType,requestId}` · `prompt {title,instructions,prompts[],requestId}` · `ready {recording}` · `attached {status,title}` (followed by a binary screen snapshot) · `title` · `error {code,message}` · `closed {reason,exitCode}` · `pong`. Close code `4001` = login session ended. The server also sends a WebSocket ping every 25 s and drops a client that misses three in a row; the shell keeps running.
 
 ### AI flow
 
@@ -102,8 +102,8 @@ Anthropic assistant turns are echoed back **unchanged** (`raw.content`, includin
 | Suite | What |
 |---|---|
 | `server/test/security.test.ts` | Vault, scrypt, RFC TOTP vectors, CIDR, throttles, sessions, config |
-| `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion |
-| `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout |
+| `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion, recordings (write error, restart), terminal closed while opening |
+| `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout (password and 2FA), host edited with a terminal open, prompts while another attempt is connecting, exec timeout, dead terminal clients |
 | `server/test/webkeys.test.ts` | Key bar sticky modifiers (`web/src/terminal/keys.ts`) |
 | `server/test/ai.test.ts` | Mock Anthropic + OpenAI-compatible servers: streaming, thinking, tool calls + risk, raw block round-trip, request shape |
 | `e2e/webssh.spec.ts` | Playwright: setup + TOTP enrolment, add host, host-key + password prompts, typing in the terminal, reload re-attach, help, files, mobile layout |

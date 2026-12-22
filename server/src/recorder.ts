@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/index.js';
 import { newId } from './security/crypto.js';
 
@@ -22,23 +23,34 @@ export class RecordingHandle {
   private readonly decoder = new StringDecoder('utf8');
   private readonly stream: fs.WriteStream;
   private readonly t0 = Date.now();
-  private bytes = 0;
   private ended = false;
+  private finished = false;
 
   constructor(
     readonly id: string,
     file: string,
     header: Record<string, unknown>,
     private readonly onEnd: (size: number) => void,
+    onError: (err: Error) => void,
   ) {
     this.stream = fs.createWriteStream(file, { flags: 'w', mode: 0o600 });
+    // Without a listener, a full disk would bring the whole server (and every open terminal) down.
+    this.stream.on('error', (err) => {
+      onError(err);
+      this.finish();
+    });
     this.writeLine(header);
   }
 
+  private finish() {
+    this.ended = true;
+    if (this.finished) return;
+    this.finished = true;
+    this.onEnd(this.stream.bytesWritten);
+  }
+
   private writeLine(v: unknown) {
-    const line = JSON.stringify(v) + '\n';
-    this.bytes += Buffer.byteLength(line);
-    this.stream.write(line);
+    this.stream.write(JSON.stringify(v) + '\n');
   }
 
   private elapsed() {
@@ -64,7 +76,7 @@ export class RecordingHandle {
     const rest = this.decoder.end();
     if (rest) this.writeLine([this.elapsed(), 'o', rest]);
     this.ended = true;
-    this.stream.end(() => this.onEnd(this.bytes));
+    this.stream.end(() => this.finish());
   }
 }
 
@@ -74,9 +86,15 @@ export class Recorder {
   constructor(
     private readonly db: Db,
     dataDir: string,
+    private readonly log?: FastifyBaseLogger,
   ) {
     this.dir = path.join(dataDir, 'recordings');
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    // Recordings that a restart cut short: close them, or the retention cleanup would skip them forever.
+    for (const r of db.all<{ id: string }>('SELECT id FROM recordings WHERE ended_at IS NULL')) {
+      const st = fs.statSync(this.file(r.id), { throwIfNoEntry: false });
+      db.run('UPDATE recordings SET ended_at = ?, size = ? WHERE id = ?', Math.round(st?.mtimeMs ?? Date.now()), st?.size ?? 0, r.id);
+    }
   }
 
   file(id: string): string {
@@ -103,6 +121,7 @@ export class Recorder {
       this.file(id),
       { version: 2, width: meta.cols, height: meta.rows, timestamp: Math.floor(startedAt / 1000), title: meta.title, env: { TERM: 'xterm-256color' } },
       (size) => this.db.run('UPDATE recordings SET ended_at = ?, size = ? WHERE id = ?', Date.now(), size, id),
+      (err) => this.log?.error({ err, recording: id }, 'session recording failed'),
     );
   }
 

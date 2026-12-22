@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyCommand, splitCommand } from '../src/ai/safety.js';
 import { parseDockerPs, parseStats, parseSystemdUnits } from '../src/ssh/stats.js';
@@ -10,7 +13,11 @@ import { toAnthropicMessages } from '../src/ai/anthropic.js';
 import { toOpenAiMessages } from '../src/ai/openai.js';
 import { wrapCommandOutput, wrapTerminalContext } from '../src/ai/prompts.js';
 import { fingerprintBlob, generateKey, inspectPrivateKey, keyTypeFromBlob } from '../src/ssh/keys.js';
-import { shq } from '../src/ssh/manager.js';
+import { NON_INTERACTIVE, shq } from '../src/ssh/manager.js';
+import { TerminalManager } from '../src/ssh/terminals.js';
+import { Db } from '../src/db/index.js';
+import { Hosts, Users } from '../src/db/models.js';
+import { Recorder } from '../src/recorder.js';
 
 describe('command risk classifier', () => {
   const cases: [string, 'read' | 'write' | 'dangerous'][] = [
@@ -78,6 +85,20 @@ describe('command risk classifier', () => {
   for (const [cmd, risk] of cases) {
     it(`${cmd} → ${risk}`, () => expect(classifyCommand(cmd).risk).toBe(risk));
   }
+
+  // The shell removes quotes and expands words before the program sees its options, so must we.
+  const hidden = [
+    'find . "-delete"', "find . -'delete'", 'find . \\-delete', "find . $'-delete'", 'find . ${x:--delete}', 'find . {-print,-delete}',
+    'printf -v X %s -delete; find . $X', 'sort "-o" /etc/hosts x', 'sort --outp=/etc/hosts x', 'sed "-i" s/a/b/ f', 'sed --in-pl s/a/b/ f', 'curl "-o" f http://x',
+    'curl --outp f http://x', 'git log -1 "--output=f"', 'journalctl "--rotate"', 'dmesg "-C"',
+    // Documented options that write a file or run a program.
+    'journalctl --cursor-file=f', 'lshw -dump f', 'man -P "touch f" ls', 'man --html="touch f" ls', 'ag --pager "touch f" x', 'rg --hostname-bin ./x y', 'less -o f x',
+  ];
+  for (const cmd of hidden) it(`${cmd} → write`, () => expect(classifyCommand(cmd).risk).toBe('write'));
+  for (const cmd of ["cut -d',' -f1 f", "awk -F':' '{print $1}' /etc/passwd", "grep 'foo$' f", 'grep "-x" f', 'ls "$HOME/my dir"', 'ls ${HOME}/x', 'journalctl --since "1 hour ago"', "find /var -name '*.log' -size +1M", "sed -n '1,5p' f", "docker ps --format '{{.Names}}'", 'man ls', 'less f', 'sort -k2 -n f'])
+    it(`${cmd} → read`, () => expect(classifyCommand(cmd).risk).toBe('read'));
+  it('sees a recursive delete behind quoted options', () => expect(classifyCommand('rm "-rf" /').risk).toBe('dangerous'));
+  it('an unclosed quote does not hide a recursive delete', () => expect(classifyCommand('rm -rf " ~').risk).toBe('dangerous'));
 
   it('gives reasons for dangerous commands', () => {
     expect(classifyCommand('mkfs.xfs /dev/sdc').reasons[0]).toMatch(/formats/);
@@ -351,5 +372,82 @@ describe('help related matches', () => {
   it('matches on word starts, not substrings', () => {
     const a = resolveHelp('tar');
     expect(a.commands.map((c) => c.name)).not.toContain('reboot');
+  });
+});
+
+const HOST = (ownerId: string): Parameters<typeof Hosts.create>[1] => ({
+  owner_id: ownerId, name: 'h', hostname: 'h', port: 22, username: 'u', auth_type: 'ask', password_enc: null, key_id: null, jump_host_id: null, group_name: '', tags: '[]',
+  color: null, notes: '', mac_address: null, startup_command: null, shared: 0, record: 0, use_sudo: 0, favorite: 0,
+});
+
+describe('terminal sessions', () => {
+  it('closing a terminal while its shell opens is not audited as a failure', async () => {
+    const db = Db.memory();
+    const user = Users.create(db, { username: 'alice', passwordHash: 'x', role: 'admin' });
+    const host = Hosts.create(db, HOST(user.id));
+    const audited: { action: string; success?: boolean }[] = [];
+    let opened: (err: undefined, stream: unknown) => void = () => {};
+    let closed = 0;
+    const lease = { conn: { client: { shell: (_o: unknown, cb: typeof opened) => (opened = cb) }, once() {} }, release() {} };
+    const mgr = new TerminalManager(
+      { db, ssh: { lease: async () => lease }, audit: { write: (e: (typeof audited)[number]) => audited.push(e) }, log: { info() {} } } as unknown as ConstructorParameters<typeof TerminalManager>[0],
+      { graceMs: 0, maxPerUser: 5, scrollbackLines: 100 },
+    );
+    const s = mgr.create(user, host.id, 80, 24);
+    const started = s.start(NON_INTERACTIVE);
+    await new Promise((r) => setTimeout(r, 10));
+    s.close('Closed by user');
+    opened(undefined, { close: () => closed++ });
+    await started;
+    expect(closed).toBe(1);
+    expect(audited.filter((e) => e.success === false)).toEqual([]);
+  });
+});
+
+describe('recordings', () => {
+  const setup = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-rec-'));
+    const db = Db.memory();
+    const user = Users.create(db, { username: 'alice', passwordHash: 'x', role: 'admin' });
+    const host = Hosts.create(db, HOST(user.id));
+    return { dir, db, meta: { userId: user.id, hostId: host.id, hostName: 'h', sessionId: 's', cols: 80, rows: 24, title: 't' } };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 100));
+
+  it('a recording that cannot be written does not take the server down', async () => {
+    const { dir, db, meta } = setup();
+    const crashes: unknown[] = [];
+    const before = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', (e) => crashes.push(e));
+    try {
+      const rec = new Recorder(db, dir);
+      fs.rmSync(rec.dir, { recursive: true });
+      const h = rec.start(meta);
+      await tick();
+      h.output(Buffer.from('x'));
+      h.end();
+      await tick();
+      expect(crashes).toEqual([]);
+      expect(rec.get(h.id)?.ended_at).not.toBeNull();
+    } finally {
+      process.removeAllListeners('uncaughtException');
+      for (const l of before) process.on('uncaughtException', l);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('retention also covers recordings cut short by a restart', async () => {
+    const { dir, db, meta } = setup();
+    const h = new Recorder(db, dir).start(meta);
+    h.output(Buffer.from('half a session'));
+    await tick();
+    db.run('UPDATE recordings SET started_at = started_at - ?', 40 * 86400_000);
+    // The process died here: nobody called end().
+    const next = new Recorder(db, dir);
+    expect(next.get(h.id)).toMatchObject({ size: fs.statSync(next.file(h.id)).size });
+    expect(next.prune(30)).toBe(1);
+    expect(fs.existsSync(next.file(h.id))).toBe(false);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
