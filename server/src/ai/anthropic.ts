@@ -10,14 +10,17 @@ import type {
 import type { AiAssistantMessage, AiConfig, AiMessage, AiToolCall, StreamRequest } from './types.js';
 import { wrapCommandOutput } from './prompts.js';
 
-/** Models that run adaptive thinking (Claude 4.6 and later). Older ones get no thinking config. */
-function supportsAdaptiveThinking(model: string): boolean {
-  return /^claude-(opus|sonnet)-4-[6-9]|^claude-(opus|sonnet|fable|mythos)-[5-9]/.test(model);
+/** Models that run adaptive thinking (Claude 4.6 and later, Haiku from 5.5). Older ones get no thinking config. */
+export function supportsAdaptiveThinking(model: string): boolean {
+  return /^claude-(opus|sonnet)-4-[6-9]|^claude-(opus|sonnet|fable|mythos)-[5-9]|^claude-haiku-(5-[5-9]|[6-9])/.test(model);
 }
 
-/** Models that accept server-side refusal fallbacks (`fallbacks: "default"`). */
-function supportsDefaultFallback(model: string): boolean {
-  return /^claude-(opus-5(-5)?|sonnet-5-5|fable-5-1)$/.test(model);
+/**
+ * Models that accept server-side refusal fallbacks (`fallbacks: "default"`). An explicit list, not a
+ * pattern: some models don't take the parameter (Haiku 5.5), so a new one is added after checking the docs.
+ */
+export function supportsDefaultFallback(model: string): boolean {
+  return /^claude-(opus-5(-[56])?|sonnet-5-[56]|fable-5-[12])$/.test(model);
 }
 
 function isOfficialEndpoint(baseUrl: string): boolean {
