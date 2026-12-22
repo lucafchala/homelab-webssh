@@ -6,7 +6,7 @@ import {
 import { api } from '../api';
 import { confirmDialog, focusHostId, go, hosts, isAdmin, keys, loadHosts, loadKeys, me, toast } from '../state';
 import type { Host } from '../types';
-import { classNames, hostLabel, timeAgo } from '../util';
+import { classNames, hostLabel, pressable, timeAgo } from '../util';
 import { openTerminal, tabs } from '../terminal/engine';
 import { closeForm, Empty, Modal, Spinner } from './common';
 
@@ -45,7 +45,7 @@ export async function wakeHost(h: Host) {
 export function HostList({ onPick }: { onPick?: () => void }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState(collapsedGroups);
-  const openCount = (id: string) => tabs.value.filter((t) => t.hostId === id && t.status !== 'closed').length;
+  const openCount = (id: string) => tabs.value.filter((t) => t.hostId === id && t.status !== 'closed' && t.status !== 'error').length;
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return hosts.value.filter((h) => !s || [h.name, h.hostname, h.username, h.group, ...h.tags].some((x) => x.toLowerCase().includes(s)));
@@ -75,7 +75,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
       <div class="search row">
         <div class="grow" style={{ position: 'relative' }}>
           <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
-          <input placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
+          <input aria-label="Search hosts" placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
         </div>
         {me.value?.features.allowUserHosts && (
           <button class="icon" title="Add host" onClick={() => (editingHost.value = 'new')}>
@@ -95,7 +95,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
         )}
         {groups.map(([g, list]) => (
           <div key={g}>
-            <div class="group-label" onClick={() => toggle(g)}>
+            <div class="group-label" onClick={() => toggle(g)} {...pressable(() => toggle(g))} aria-expanded={!collapsed.has(g) || !!q}>
               {collapsed.has(g) && !q ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
               {g} <span class="faint">({list.length})</span>
             </div>
@@ -111,7 +111,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
                   title={`Open terminal: ${hostLabel(h)}`}
                 >
                   <span class="host-color" style={{ background: h.color || 'transparent' }} />
-                  <div class="grow">
+                  <div class="grow" {...pressable(() => (openTerminal(h), onPick?.()))}>
                     <div class="name row" style={{ gap: '6px' }}>
                       <span class="truncate">{h.name}</span>
                       {openCount(h.id) > 0 && <span class="dot green" title={`${openCount(h.id)} open`} />}
@@ -154,7 +154,7 @@ export function HostsPage() {
         <input class="filter" placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         {me.value?.features.allowUserHosts && (
           <>
-            <button onClick={() => (importOpen.value = true)}>
+            <button onClick={() => (importOpen.value = true)} title="Import ~/.ssh/config">
               <FileUp size={16} /> <span class="hide-mobile">Import ~/.ssh/config</span>
             </button>
             <button class="primary" onClick={() => (editingHost.value = 'new')}>
@@ -462,15 +462,16 @@ export function HostFormModal() {
           </label>
           <label>
             Color
-            <div class="row" style={{ gap: '4px' }}>
+            <div class="row wrap" style={{ gap: '4px' }}>
               {COLORS.map((c) => (
                 <button
                   key={c || 'none'}
                   type="button"
                   class={classNames('sm icon', f.color === c && 'active')}
-                  style={{ background: c || 'transparent', width: '26px', minWidth: '26px' }}
+                  style={{ background: c || 'transparent' }}
+                  aria-pressed={f.color === c}
                   onClick={() => set({ color: c })}
-                  title={c || 'none'}
+                  title={c || 'No color'}
                 >
                   {!c && '∅'}
                 </button>

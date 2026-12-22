@@ -5,7 +5,7 @@ import {
 import { api, uploadFile } from '../api';
 import { confirmDialog, focusHostId, hostById, hosts, me, prefs, promptDialog, toast } from '../state';
 import { activeTab, openTerminal, runOnHost, tabs } from '../terminal/engine';
-import { classNames, formatBytes, formatDate, joinPath, shellQuote } from '../util';
+import { classNames, formatBytes, formatDate, joinPath, pressable, shellQuote } from '../util';
 import { closeForm, CopyButton, Empty, Modal, Spinner } from './common';
 import type { EditorHandle } from './editor';
 
@@ -236,10 +236,10 @@ export function FilesPage() {
               <Upload size={15} /> Upload
             </button>
             <input ref={fileInput} type="file" multiple class="hidden" onChange={(e) => e.currentTarget.files && doUpload(e.currentTarget.files)} />
-            <button onClick={mkdir}>
+            <button onClick={mkdir} title="New folder">
               <FolderPlus size={15} /> <span class="hide-mobile">Folder</span>
             </button>
-            <button onClick={touch}>
+            <button onClick={touch} title="New file">
               <FilePlus size={15} /> <span class="hide-mobile">File</span>
             </button>
             <button class="icon" onClick={() => load(path)} title="Refresh">
@@ -294,6 +294,7 @@ export function FilesPage() {
                     <th style={{ width: '28px' }}>
                       <input
                         type="checkbox"
+                        aria-label="Select all"
                         checked={sel.size > 0 && sel.size === entries.length}
                         onChange={(e) => setSel(e.currentTarget.checked ? new Set(entries.map((x) => x.name)) : new Set())}
                       />
@@ -319,6 +320,7 @@ export function FilesPage() {
                       <td onClick={(ev) => ev.stopPropagation()}>
                         <input
                           type="checkbox"
+                          aria-label={`Select ${e.name}`}
                           checked={sel.has(e.name)}
                           onChange={() => {
                             const n = new Set(sel);
@@ -329,7 +331,7 @@ export function FilesPage() {
                         />
                       </td>
                       <td class="fill" onClick={() => open(e)}>
-                        <div class="file-name">
+                        <div class="file-name" {...pressable(() => open(e))}>
                           {e.type === 'dir' ? <Folder size={16} color="var(--accent)" /> : /\.(ya?ml|json|conf|sh|py|js|ts|env|toml|ini)$/.test(e.name) ? <FileCode size={16} /> : <File size={16} class="dim" />}
                           <span class="truncate">{e.name}</span>
                           {e.isLink && (

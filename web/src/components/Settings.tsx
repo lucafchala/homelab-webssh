@@ -198,7 +198,7 @@ function Security() {
               {p.name} {p.backedUp && <span class="badge">synced</span>}
             </span>
             <span class="faint">used {timeAgo(p.lastUsedAt)}</span>
-            <button class="sm ghost icon" onClick={() => removePasskey(p.id, p.name)}>
+            <button class="sm ghost icon" title="Remove" onClick={() => removePasskey(p.id, p.name)}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -239,6 +239,7 @@ function Security() {
             ) : (
               <button
                 class="sm ghost icon"
+                title="Sign out this device"
                 onClick={async () => {
                   await api.del(`/api/me/sessions/${s.id}`);
                   sessions.reload();

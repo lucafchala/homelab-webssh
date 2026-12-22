@@ -3,7 +3,7 @@ import { Download, KeyRound, Plus, Trash2, Upload } from 'lucide-preact';
 import { api } from '../api';
 import { confirmDialog, hosts, keys, loadHosts, loadKeys, promptDialog, toast } from '../state';
 import type { SshKey } from '../types';
-import { formatDate } from '../util';
+import { formatDate, pressable } from '../util';
 import { CopyButton, Empty, Modal } from './common';
 
 function ImportKey({ onClose }: { onClose: () => void }) {
@@ -152,7 +152,7 @@ export function KeysPage() {
           {keys.value.map((k) => (
             <div class="card col" key={k.id}>
               <div class="row between wrap">
-                <b style={{ cursor: 'pointer' }} onClick={() => rename(k)} title="Rename">
+                <b style={{ cursor: 'pointer' }} onClick={() => rename(k)} {...pressable(() => rename(k))} title="Rename">
                   {k.name}
                 </b>
                 <div class="row">

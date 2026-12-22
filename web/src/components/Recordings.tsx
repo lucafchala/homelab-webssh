@@ -107,14 +107,14 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
       size="full"
       footer={
         <div class="row" style={{ width: '100%' }}>
-          <button class="icon" onClick={() => (pos >= duration ? (seek(0), setPlaying(true)) : setPlaying(!playing))}>
+          <button class="icon" title={playing ? 'Pause' : 'Play'} onClick={() => (pos >= duration ? (seek(0), setPlaying(true)) : setPlaying(!playing))}>
             {playing ? <Pause size={16} /> : <Play size={16} />}
           </button>
-          <input type="range" min={0} max={duration} step={0.1} value={pos} onInput={(e) => seek(Number(e.currentTarget.value))} class="grow" style={{ minHeight: 0 }} />
+          <input type="range" min={0} max={duration} step={0.1} value={pos} onInput={(e) => seek(Number(e.currentTarget.value))} class="grow" style={{ minHeight: 0 }} aria-label="Position" />
           <span class="small mono nowrap">
             {formatDuration(pos)} / {formatDuration(duration)}
           </span>
-          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: '80px' }}>
+          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: '80px' }} aria-label="Speed">
             {[0.5, 1, 2, 4, 8].map((s) => (
               <option key={s} value={s}>
                 {s}×
@@ -187,7 +187,7 @@ export function RecordingsPage() {
                       <Download size={14} />
                     </a>
                     {r.endedAt && (
-                      <button class="sm ghost icon" onClick={() => remove(r)}>
+                      <button class="sm ghost icon" title="Delete" onClick={() => remove(r)}>
                         <Trash2 size={14} />
                       </button>
                     )}

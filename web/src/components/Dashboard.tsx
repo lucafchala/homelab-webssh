@@ -118,14 +118,14 @@ function PowerMenu({ hostId, name }: { hostId: string; name: string }) {
     }
   };
   return (
-    <>
-      <button class="icon" title="Reboot" onClick={() => act('reboot')}>
-        <RotateCw size={15} />
+    <div class="row">
+      <button onClick={() => act('reboot')}>
+        <RotateCw size={15} /> Reboot
       </button>
-      <button class="icon danger" title="Shut down" onClick={() => act('poweroff')}>
-        <PowerOff size={15} />
+      <button class="danger" onClick={() => act('poweroff')}>
+        <PowerOff size={15} /> Shut down
       </button>
-    </>
+    </div>
   );
 }
 
@@ -170,7 +170,7 @@ function Overview({ hostId }: { hostId: string }) {
           <label class="check small">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> live
           </label>
-          <button class="sm icon" onClick={load}>
+          <button class="sm icon" onClick={load} title="Refresh">
             {loading ? <span class="spinner" /> : <RefreshCw size={14} />}
           </button>
         </div>
@@ -389,7 +389,7 @@ function Docker({ hostId }: { hostId: string }) {
         >
           Update a compose stack…
         </button>
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>
@@ -518,7 +518,7 @@ function Services({ hostId }: { hostId: string }) {
           </button>
         ))}
         <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '180px' }} />
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>
@@ -618,7 +618,7 @@ function Updates({ hostId }: { hostId: string }) {
             <TerminalSquare size={14} /> Upgrade in terminal
           </button>
         )}
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>

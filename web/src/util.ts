@@ -87,6 +87,17 @@ export function fillSnippet(cmd: string, values: Record<string, string>): string
   return cmd.replace(/\{\{\s*([a-zA-Z_][\w-]*)\s*(?::([^}]*))?\}\}/g, (_m, n: string, d?: string) => values[n] ?? d ?? '');
 }
 
+/** Makes a non-button element (a row, a tab) work with the keyboard like a button. */
+export const pressable = (fn: () => void) => ({
+  role: 'button' as const,
+  tabIndex: 0,
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    fn();
+  },
+});
+
 export function classNames(...c: (string | false | null | undefined)[]): string {
   return c.filter(Boolean).join(' ');
 }

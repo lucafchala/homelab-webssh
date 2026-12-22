@@ -253,10 +253,10 @@ export function SnippetsPage() {
                   {s.shared && <span class="badge blue">shared</span>}
                   {s.owned && (
                     <>
-                      <button class="sm ghost icon" onClick={() => setEditing(s)}>
+                      <button class="sm ghost icon" title="Edit" onClick={() => setEditing(s)}>
                         <Edit3 size={14} />
                       </button>
-                      <button class="sm ghost icon" onClick={() => remove(s)}>
+                      <button class="sm ghost icon" title="Delete" onClick={() => remove(s)}>
                         <Trash2 size={14} />
                       </button>
                     </>

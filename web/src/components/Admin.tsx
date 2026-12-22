@@ -100,6 +100,7 @@ function UsersTab() {
                   {u.id !== me.value?.user.id && (
                     <button
                       class="sm ghost icon danger"
+                      title="Delete user"
                       onClick={async () => {
                         if (await confirmDialog({ title: `Delete ${u.username}?`, message: 'Their hosts, keys and snippets are deleted too.', danger: true, typeToConfirm: u.username, confirmText: 'Delete' }))
                           await run(() => api.del(`/api/admin/users/${u.id}`), 'Deleted');

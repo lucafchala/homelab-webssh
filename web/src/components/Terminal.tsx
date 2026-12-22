@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Signal } from '@preact/signals';
 import {
-  ArrowDown, ArrowUp, Bot, ChevronLeft, ChevronRight, CircleHelp, Clipboard, Columns2, Keyboard, LayoutGrid, Minus, MonitorUp, Plus, Radio, RotateCw, Search, Square, X,
+  ArrowDown, ArrowUp, Bot, ChevronRight, CircleHelp, Clipboard, Columns2, Keyboard, LayoutGrid, Minus, MonitorUp, Plus, Radio, RotateCw, Search, Square, X,
 } from 'lucide-preact';
 import {
   activate, activeController, activeTab, broadcastSet, closeTab, getController, layout, openTerminal, pendingPrompt, stickyAlt, stickyCtrl, stickyShift, tabs, toggleBroadcast, type Tab,
 } from '../terminal/engine';
 import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel, toast } from '../state';
-import { classNames, fillSnippet, isTouch, snippetVars, timeAgo } from '../util';
+import { classNames, fillSnippet, isTouch, pressable, snippetVars, timeAgo } from '../util';
 import { focusOnMount, insertIntoTerminal, Modal } from './common';
 import { promptDialog } from '../state';
 import { snippetPickerOpen } from './Snippets';
@@ -44,7 +44,7 @@ function TabStrip() {
         >
           <span class={classNames('dot', t.status === 'ready' ? 'green' : t.status === 'connecting' || t.status === 'reconnecting' ? 'yellow pulse' : 'red')} />
           {broadcastSet.value.has(t.key) && <Radio size={12} class="bc" />}
-          <span class="label truncate grow">{t.hostName}</span>
+          <span class="label truncate grow" {...pressable(() => activate(t.key))} aria-current={activeTab.value === t.key}>{t.hostName}</span>
           <button class="sm ghost icon close" onClick={(e) => (e.stopPropagation(), requestCloseTab(t))} aria-label="Close tab">
             <X size={13} />
           </button>
@@ -310,6 +310,7 @@ function arrow(c: string) {
 
 export function KeyBar({ onSearch }: { onSearch: () => void }) {
   const [page, setPage] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
   const send = (s: string) => {
     const c = activeController();
     if (!c) return;
@@ -372,14 +373,8 @@ export function KeyBar({ onSearch }: { onSearch: () => void }) {
     </>,
   ];
   return (
-    <div class="keybar" role="toolbar" aria-label="Extra keys">
-      <button onMouseDown={keepFocus} onClick={() => setPage((page + pages.length - 1) % pages.length)} title="Previous keys">
-        <ChevronLeft size={16} />
-      </button>
+    <div class="keybar" role="toolbar" aria-label="Extra keys" ref={bar}>
       {pages[page]}
-      <button onMouseDown={keepFocus} onClick={() => setPage((page + 1) % pages.length)} title="More keys">
-        <ChevronRight size={16} />
-      </button>
       <button onMouseDown={keepFocus} onClick={() => activeController()?.pasteFromClipboard()} title="Paste">
         <Clipboard size={16} />
       </button>
@@ -417,14 +412,25 @@ export function KeyBar({ onSearch }: { onSearch: () => void }) {
       >
         <Keyboard size={16} />
       </button>
-      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.max(8, prefs.value.fontSize - 1) }).then(() => activeController()?.applyPrefs())}>
+      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.max(8, prefs.value.fontSize - 1) }).then(() => activeController()?.applyPrefs())} aria-label="Smaller font">
         A−
       </button>
-      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.min(32, prefs.value.fontSize + 1) }).then(() => activeController()?.applyPrefs())}>
+      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.min(32, prefs.value.fontSize + 1) }).then(() => activeController()?.applyPrefs())} aria-label="Larger font">
         A+
       </button>
       <button onMouseDown={keepFocus} onClick={() => (layout.value = layout.value === 'grid' ? 'tabs' : 'grid')} title="Layout" class="hide-mobile">
         <Columns2 size={16} />
+      </button>
+      <button
+        class="more"
+        onMouseDown={keepFocus}
+        onClick={() => {
+          setPage((page + 1) % pages.length);
+          bar.current?.scrollTo({ left: 0 });
+        }}
+        title="More keys"
+      >
+        <ChevronRight size={16} />
       </button>
     </div>
   );
