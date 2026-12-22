@@ -10,7 +10,10 @@ import { toAnthropicMessages } from '../src/ai/anthropic.js';
 import { toOpenAiMessages } from '../src/ai/openai.js';
 import { wrapCommandOutput, wrapTerminalContext } from '../src/ai/prompts.js';
 import { fingerprintBlob, generateKey, inspectPrivateKey, keyTypeFromBlob } from '../src/ssh/keys.js';
-import { shq } from '../src/ssh/manager.js';
+import { NON_INTERACTIVE, shq } from '../src/ssh/manager.js';
+import { TerminalManager } from '../src/ssh/terminals.js';
+import { Db } from '../src/db/index.js';
+import { Hosts, Users } from '../src/db/models.js';
 
 describe('command risk classifier', () => {
   const cases: [string, 'read' | 'write' | 'dangerous'][] = [
@@ -365,5 +368,34 @@ describe('help related matches', () => {
   it('matches on word starts, not substrings', () => {
     const a = resolveHelp('tar');
     expect(a.commands.map((c) => c.name)).not.toContain('reboot');
+  });
+});
+
+const HOST = (ownerId: string): Parameters<typeof Hosts.create>[1] => ({
+  owner_id: ownerId, name: 'h', hostname: 'h', port: 22, username: 'u', auth_type: 'ask', password_enc: null, key_id: null, jump_host_id: null, group_name: '', tags: '[]',
+  color: null, notes: '', mac_address: null, startup_command: null, shared: 0, record: 0, use_sudo: 0, favorite: 0,
+});
+
+describe('terminal sessions', () => {
+  it('closing a terminal while its shell opens is not audited as a failure', async () => {
+    const db = Db.memory();
+    const user = Users.create(db, { username: 'alice', passwordHash: 'x', role: 'admin' });
+    const host = Hosts.create(db, HOST(user.id));
+    const audited: { action: string; success?: boolean }[] = [];
+    let opened: (err: undefined, stream: unknown) => void = () => {};
+    let closed = 0;
+    const lease = { conn: { client: { shell: (_o: unknown, cb: typeof opened) => (opened = cb) }, once() {} }, release() {} };
+    const mgr = new TerminalManager(
+      { db, ssh: { lease: async () => lease }, audit: { write: (e: (typeof audited)[number]) => audited.push(e) }, log: { info() {} } } as unknown as ConstructorParameters<typeof TerminalManager>[0],
+      { graceMs: 0, maxPerUser: 5, scrollbackLines: 100 },
+    );
+    const s = mgr.create(user, host.id, 80, 24);
+    const started = s.start(NON_INTERACTIVE);
+    await new Promise((r) => setTimeout(r, 10));
+    s.close('Closed by user');
+    opened(undefined, { close: () => closed++ });
+    await started;
+    expect(closed).toBe(1);
+    expect(audited.filter((e) => e.success === false)).toEqual([]);
   });
 });
