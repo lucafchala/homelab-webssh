@@ -99,6 +99,8 @@ export interface DialogField {
   name: string;
   label: string;
   type?: 'text' | 'password' | 'textarea' | 'number';
+  /** Fixed choices, shown as a list. */
+  options?: { value: string; label: string }[];
   value?: string;
   placeholder?: string;
   required?: boolean;

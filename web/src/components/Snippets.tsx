@@ -5,7 +5,7 @@ import { api } from '../api';
 import { confirmDialog, hosts, isAdmin, loadSnippets, promptDialog, snippets, toast } from '../state';
 import type { ExecResult, Snippet } from '../types';
 import { classNames, fillSnippet, snippetVars } from '../util';
-import { closeForm, CopyButton, Empty, Modal } from './common';
+import { closeForm, CopyButton, Empty, Modal, NoMatch } from './common';
 import { insertSnippet } from './Terminal';
 
 export const snippetPickerOpen = signal(false);
@@ -243,6 +243,8 @@ export function SnippetsPage() {
             </button>
           </div>
         </Empty>
+      ) : !list.length ? (
+        <NoMatch q={q} />
       ) : (
         <div class="card-grid wide">
           {list.map((s) => (

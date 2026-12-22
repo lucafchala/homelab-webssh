@@ -13,7 +13,7 @@ import { toAnthropicMessages } from '../src/ai/anthropic.js';
 import { toOpenAiMessages } from '../src/ai/openai.js';
 import { wrapCommandOutput, wrapTerminalContext } from '../src/ai/prompts.js';
 import { fingerprintBlob, generateKey, inspectPrivateKey, keyTypeFromBlob } from '../src/ssh/keys.js';
-import { NON_INTERACTIVE, shq } from '../src/ssh/manager.js';
+import { connectErrorText, NON_INTERACTIVE, shq } from '../src/ssh/manager.js';
 import { TerminalManager } from '../src/ssh/terminals.js';
 import { Db } from '../src/db/index.js';
 import { Hosts, Users } from '../src/db/models.js';
@@ -212,6 +212,13 @@ yes
 });
 
 describe('host helpers', () => {
+  it('explains a failed connection and keeps what it does not know', () => {
+    const e = (message: string, code?: string) => Object.assign(new Error(message), { code });
+    expect(connectErrorText('nas:22', e('connect ECONNREFUSED 10.0.0.2:22', 'ECONNREFUSED'))).toMatch(/^nas:22 refused the connection\..*\(ECONNREFUSED\)$/);
+    expect(connectErrorText('nas:22', e('getaddrinfo ENOTFOUND nas', 'ENOTFOUND'))).toContain('Check the hostname');
+    expect(connectErrorText('nas:22', e('Timed out while waiting for handshake'))).toBe('nas:22: Timed out while waiting for handshake');
+  });
+
   it('parses ~/.ssh/config', () => {
     const cfg = `
 Host *

@@ -119,7 +119,15 @@ export function DialogHost() {
         {(d.fields ?? []).map((f, i) => (
           <label key={f.name}>
             {f.label}
-            {f.type === 'textarea' ? (
+            {f.options ? (
+              <select value={values[f.name] ?? ''} onChange={(e) => setValues({ ...values, [f.name]: e.currentTarget.value })}>
+                {f.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : f.type === 'textarea' ? (
               <textarea class="code" value={values[f.name] ?? ''} placeholder={f.placeholder} onInput={(e) => setValues({ ...values, [f.name]: e.currentTarget.value })} autoFocus={i === 0} />
             ) : (
               <input
@@ -136,7 +144,9 @@ export function DialogHost() {
         ))}
         {d.typeToConfirm !== undefined && (
           <label>
-            Type <code>{d.typeToConfirm}</code> to confirm
+            <span>
+              Type <code>{d.typeToConfirm}</code> to confirm
+            </span>
             <input value={typed} onInput={(e) => setTyped(e.currentTarget.value)} autoFocus autoComplete="off" />
           </label>
         )}
@@ -176,6 +186,9 @@ export function Empty({ icon, title, children }: { icon?: ComponentChildren; tit
     </div>
   );
 }
+
+/** A filter that matches nothing must not look like an empty list. */
+export const NoMatch = ({ q }: { q: string }) => <div class="empty">Nothing matches “{q}”.</div>;
 
 export function CopyButton({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);

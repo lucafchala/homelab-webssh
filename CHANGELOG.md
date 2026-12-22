@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Phone layout: a long file name no longer pushes a file's Edit / Download / Delete buttons, or the editor's close button, off the screen; the user list and the audit log fit without scrolling sideways; long host names end in "…"; notifications no longer cover the bottom bar.
 - Inserting a command from Help, the AI panel or a snippet shows the terminal it went to, and says so when none is open.
 - The sidebar no longer shows a green dot on a host whose connection failed.
+- Dashboard errors have a Retry button, and the Updates tab no longer keeps one host's error when you switch to another. A recording list or recording that can't be loaded says so instead of staying blank.
 - **Running sessions** can be opened on a phone, as the guide says, and are also listed when no terminal is open.
 
 ### Changed
@@ -26,6 +27,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Touch screens: small buttons are at least 36 px and main ones 40 px, fields use 16 px text (iOS no longer zooms in on them), and the key bar's `›` stays in view instead of sitting after 18 keys.
 - Readability: faint text, links and coloured buttons meet 4.5:1 contrast in both themes; animations are toned down when the system asks for reduced motion.
 - Keyboard and screen readers: hosts, groups, terminal tabs and files can be reached with Tab and opened with Enter; icon buttons have names, and the dashboard's Reboot / Shut down buttons say so (the old reboot icon looked like Refresh).
+- Clearer messages: a refused, unreachable or unknown host says what to check instead of `connect ECONNREFUSED`; a missing hostname or username is explained in the form; a filter that matches nothing says so (Files used to call the folder empty).
+- Changing a user's role or disabling an account asks first. Key type and user role are chosen from a list (a typo silently became Ed25519 / user).
 - Audit log details open in full with a click or tap.
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 

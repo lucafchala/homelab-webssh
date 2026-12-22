@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
   ChevronDown, ChevronRight, Edit3, FileUp, FolderOpen, Gauge, Plus, Power, Search, Server, Share2, Star, TerminalSquare, Trash2, Wifi, Zap,
@@ -8,7 +8,7 @@ import { confirmDialog, focusHostId, go, hosts, isAdmin, keys, loadHosts, loadKe
 import type { Host } from '../types';
 import { classNames, hostLabel, pressable, timeAgo } from '../util';
 import { openTerminal, tabs } from '../terminal/engine';
-import { closeForm, Empty, Modal, Spinner } from './common';
+import { closeForm, Empty, Modal, NoMatch, Spinner } from './common';
 
 export const editingHost = signal<Host | 'new' | null>(null);
 export const importOpen = signal(false);
@@ -167,6 +167,8 @@ export function HostsPage() {
         <Empty icon={<Server size={40} />} title="Add your first server">
           Add a host (IP or hostname), then connect. Tip: generate an SSH key under <b>Keys</b> and use "Install on host" to switch to key login.
         </Empty>
+      ) : !list.length ? (
+        <NoMatch q={q} />
       ) : (
         <div class="card-grid">
           {list.map((h) => (
@@ -299,8 +301,15 @@ export function HostFormModal() {
     favorite: f.favorite,
   });
 
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); // Save is below a long form
+  }, [error]);
+
   const save = async (andConnect: boolean) => {
     setError('');
+    if (!f.hostname.trim()) return void setError('Enter the hostname or IP address.');
+    if (!f.username.trim()) return void setError('Enter the username to log in with.');
     setBusy(true);
     try {
       const h = existing ? await api.put<Host>(`/api/hosts/${existing.id}`, payload()) : await api.post<Host>('/api/hosts', payload());
@@ -379,7 +388,11 @@ export function HostFormModal() {
       }
     >
       <div class="col gap-lg">
-        {error && <div class="alert error">{error}</div>}
+        {error && (
+          <div class="alert error" role="alert" ref={errorRef}>
+            {error}
+          </div>
+        )}
         <div class="form-grid">
           <label>
             Hostname or IP *

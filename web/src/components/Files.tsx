@@ -202,16 +202,16 @@ export function FilesPage() {
       {error ? (
         <div class="alert error">
           {error.message}
-          {(error.code === 'HOST_KEY_UNKNOWN' || error.code === 'AUTH_FAILED') && host && (
-            <div class="mt">
+          <div class="row wrap mt">
+            {(error.code === 'HOST_KEY_UNKNOWN' || error.code === 'AUTH_FAILED') && host && (
               <button class="primary sm" onClick={() => openTerminal(host)}>
                 <TerminalSquare size={14} /> Open a terminal first
               </button>
-            </div>
-          )}
-          <button class="sm mt" onClick={() => load(path)}>
-            Retry
-          </button>
+            )}
+            <button class="sm" onClick={() => load(path)}>
+              Retry
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -311,7 +311,7 @@ export function FilesPage() {
                   {!entries.length && (
                     <tr>
                       <td colSpan={7} class="dim center" style={{ padding: '24px' }}>
-                        Empty folder — drop files here to upload
+                        {filter && data?.entries.length ? `Nothing in this folder matches “${filter}”.` : 'Empty folder — drop files here to upload'}
                       </td>
                     </tr>
                   )}
