@@ -75,6 +75,16 @@ export const NON_INTERACTIVE: Interaction = {
   prompt: async () => null,
 };
 
+interface Attempt {
+  key: string;
+  hostId: string;
+  userId: string;
+  /** Set once the attempt was stopped, with the reason. */
+  stopped: SshError | null;
+  /** Ends the handshake, once there is one. */
+  fail?: (err: SshError) => void;
+}
+
 export interface Lease {
   conn: SshConnection;
   release(): void;
@@ -144,6 +154,10 @@ export class SshConnection extends EventEmitter {
           sftp.on('close', () => {
             this.sftpPromise = null;
           });
+          // Without a listener, a malformed reply from the server would take the whole process down.
+          sftp.on('error', () => {
+            this.sftpPromise = null;
+          });
           resolve(sftp);
         });
       });
@@ -190,6 +204,8 @@ export class SshManager {
   /** Every open connection, including retired ones that a terminal still uses. */
   private readonly open = new Set<SshConnection>();
   private readonly pending = new Map<string, { promise: Promise<SshConnection>; interactive: boolean }>();
+  /** Attempts still connecting (maybe waiting for a person), so a change to the host or the user can stop them. */
+  private readonly attempts = new Set<Attempt>();
 
   constructor(
     private readonly deps: { db: Db; vault: Vault; log: FastifyBaseLogger; audit: Audit; targetAllowlist: CidrList },
@@ -199,8 +215,7 @@ export class SshManager {
   async lease(userId: string, hostId: string, interaction: Interaction = NON_INTERACTIVE, depth = 0, chain: string[] = []): Promise<Lease> {
     if (chain.includes(hostId)) throw new SshError('JUMP_LOOP', 'Jump host chain contains a loop');
     if (depth > MAX_JUMP_DEPTH) throw new SshError('JUMP_LOOP', 'Jump host chain is too deep');
-    const host = Hosts.accessible(this.deps.db, userId, hostId);
-    if (!host) throw new SshError('NOT_FOUND', 'Host not found');
+    if (!Hosts.accessible(this.deps.db, userId, hostId)) throw new SshError('NOT_FOUND', 'Host not found');
     const key = `${userId}:${hostId}`;
     const interactive = interaction !== NON_INTERACTIVE;
     for (;;) {
@@ -215,7 +230,16 @@ export class SshManager {
         if (!interactive || p.interactive) throw err;
       }
     }
-    const promise = this.connect(key, userId, host, interaction, depth, [...chain, hostId]).finally(() => this.pending.delete(key));
+    // Read it only now: it may have been edited while we waited for another attempt.
+    const host = Hosts.accessible(this.deps.db, userId, hostId);
+    if (!host) throw new SshError('NOT_FOUND', 'Host not found');
+    const attempt: Attempt = { key, hostId, userId, stopped: null };
+    this.attempts.add(attempt);
+    const promise = this.connect(attempt, host, interaction, depth, [...chain, hostId]).finally(() => {
+      this.attempts.delete(attempt);
+      // A stopped attempt already gave its place to a newer one.
+      if (this.pending.get(key)?.promise === promise) this.pending.delete(key);
+    });
     this.pending.set(key, { promise, interactive });
     return (await promise).acquire();
   }
@@ -263,8 +287,9 @@ export class SshManager {
     return { password, privateKey, passphrase };
   }
 
-  private async connect(key: string, userId: string, host: HostRow, interaction: Interaction, depth: number, chain: string[]): Promise<SshConnection> {
+  private async connect(attempt: Attempt, host: HostRow, interaction: Interaction, depth: number, chain: string[]): Promise<SshConnection> {
     const { log, audit, db } = this.deps;
+    const { key, userId } = attempt;
     let parent: Lease | null = null;
     let sock: ClientChannel | undefined;
     let target = host.hostname;
@@ -285,6 +310,10 @@ export class SshManager {
     }
 
     interaction.status?.(`Connecting to ${host.username}@${host.hostname}:${host.port}…`);
+    if (attempt.stopped) {
+      parent?.release();
+      throw attempt.stopped;
+    }
     const creds = this.credentials(host);
     const client = new Client();
 
@@ -312,6 +341,7 @@ export class SshManager {
         parent?.release();
         reject(err);
       };
+      attempt.fail = fail;
 
       // --- host key pinning (trust on first use, hard fail on mismatch)
       const hostVerifier = (keyBlob: Buffer, verify: (ok: boolean) => void) => {
@@ -336,6 +366,8 @@ export class SshManager {
         interaction
           .confirmHostKey({ hostId: host.id, hostName: host.name, fingerprint, keyType, status: 'new' })
           .then((ok) => {
+            // The answer is about the machine we were connecting to; the host may be another one by now.
+            if (settled) return verify(false);
             if (ok) {
               Hosts.setHostKey(db, host.id, keyType, fingerprint);
               audit.write({ userId, action: 'ssh.hostkey_trust', target: host.name, details: { fingerprint, keyType } });
@@ -518,6 +550,8 @@ export class SshManager {
           // sshd only confirms the close once the command exits, and a command can ignore the signals.
           setTimeout(finish, 1000).unref();
         }, timeoutMs);
+        // The command can end before reading all of its input; its exit code tells what happened.
+        stream.on('error', () => {});
         stream.on('data', (d: Buffer) => {
           if (outLen < maxBytes) out.push(d.subarray(0, maxBytes - outLen));
           else truncated = true;
@@ -554,11 +588,22 @@ export class SshManager {
    * keep theirs until they close; anything new connects again, to the host as it is now.
    */
   closeHost(hostId: string): void {
+    this.stopAttempts((a) => a.hostId === hostId, new SshError('CONNECT_FAILED', 'The host was changed while connecting. Connect again.'));
     for (const c of this.open) if (c.host.id === hostId) c.retire();
   }
 
   closeUser(userId: string): void {
+    this.stopAttempts((a) => a.userId === userId, new SshError('CONNECT_FAILED', 'Access was revoked'));
     for (const c of this.open) if (c.userId === userId) c.end();
+  }
+
+  private stopAttempts(match: (a: Attempt) => boolean, reason: SshError): void {
+    for (const a of this.attempts) {
+      if (a.stopped || !match(a)) continue;
+      a.stopped = reason;
+      this.pending.delete(a.key);
+      a.fail?.(reason);
+    }
   }
 
   closeAll(): void {

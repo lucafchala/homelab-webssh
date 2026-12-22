@@ -62,6 +62,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
     if (body.disabled) {
       ctx.sessions.revokeAll(id);
       ctx.terminals.closeAllForUser(id, 'Account disabled');
+      ctx.ssh.closeUser(id);
     }
     audit.write({ ...actor(req), action: 'admin.user_update', target: target.username, details: body });
     return publicUser(Users.byId(db, id)!);
@@ -109,6 +110,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
     if (id === req.auth!.user.id) throw badRequest('You cannot delete yourself');
     if (target.role === 'admin' && Users.adminCount(db) <= 1) throw badRequest('At least one active admin is required');
     ctx.terminals.closeAllForUser(id, 'Account deleted');
+    ctx.ssh.closeUser(id);
     Users.delete(db, id);
     audit.write({ ...actor(req), action: 'admin.user_delete', target: target.username });
     return { ok: true };

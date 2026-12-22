@@ -418,7 +418,7 @@ export function EditorModal({ hostId, path, onClose }: { hostId: string; path: s
     if (!editor.current || !meta) return;
     setSaving(true);
     try {
-      const r = await api.put<{ mtime?: number }>(`/api/sftp/${hostId}/write`, { path, content: editor.current.getValue(), expectedMtime: force || sudo ? undefined : meta.mtime, sudo });
+      const r = await api.put<{ mtime?: number }>(`/api/sftp/${hostId}/write`, { path, content: editor.current.getValue(), expectedMtime: force ? undefined : meta.mtime, sudo });
       if (r.mtime) setMeta({ ...meta, mtime: r.mtime });
       setDirty(false);
       toast(`Saved ${path}`, 'success');

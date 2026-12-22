@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Inserting a command from Help, the AI panel or a snippet shows the terminal it went to, and says so when none is open.
 - The sidebar no longer shows a green dot on a host whose connection failed.
 - Dashboard errors have a Retry button, and the Updates tab no longer keeps one host's error when you switch to another. A recording list or recording that can't be loaded says so instead of staying blank.
+- Uploads that replace a file no longer damage it when they stop halfway: past the size limit the original was deleted, and a lost connection left it cut short. The new file now takes its place only once it is complete, with the same permissions and owner.
+- File editor: a save with sudo warns when the file changed since you opened it, like a normal save.
+- An error on a connection's SFTP channel no longer stops the server, with every open terminal.
+- Editing a host (or resetting its key) while a connection to it is waiting for an answer stops that attempt. Accepting the key then pinned the old machine's key on the new address.
 - **Running sessions** can be opened on a phone, as the guide says, and are also listed when no terminal is open.
 
 ### Changed
@@ -33,6 +37,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 
 ### Security
+- Disabling or deleting an account also closes its SSH connections, including the ones still being made, and not only its terminals.
 - Patched transitive advisories in `ws` (high), `fast-uri`, `ip-address` and `semver`.
 - Command risk classifier: options hidden by shell quoting or expansion (`find . "-delete"`, `sort "-o" f`), GNU abbreviations (`--outp=f`) and a few options that write files or run programs (`less -o`, `man -P`, `journalctl --cursor-file`…) no longer count as read-only, so *auto-run read-only* always asks for them. `rm "-rf" /` is now dangerous.
 - Wrong 2FA codes now lock the account. Entering the right password cleared the failure counters, so someone who had the password could guess codes without ever reaching the lockout; an existing lock now also applies to the second step.

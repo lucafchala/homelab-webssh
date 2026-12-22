@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -346,6 +347,127 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     if (root) expect([st.uid, st.gid]).toEqual([1234, 2345]);
     expect(fs.readdirSync(path.dirname(real))).toEqual(['site.conf']);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('an upload that fails halfway leaves the file it was replacing untouched', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-sftp-'));
+    const file = path.join(dir, 'backup.bin');
+    fs.writeFileSync(file, 'original\n', { mode: 0o600 });
+    const url = `/api/sftp/${hostId}/upload?overwrite=1&path=${encodeURIComponent(dir)}`;
+    const form = (data: BlobPart) => {
+      const f = new FormData();
+      f.append('file', new Blob([data]), 'backup.bin');
+      return f;
+    };
+    const config = ctx.config as { maxUploadBytes: number };
+    const limit = config.maxUploadBytes;
+    try {
+      // Over the limit.
+      config.maxUploadBytes = 100_000;
+      const big = await c().req('POST', url, form(new Uint8Array(300_000)));
+      expect(big.status, big.text).toBe(413);
+      expect(fs.readFileSync(file, 'utf8')).toBe('original\n');
+      expect(fs.readdirSync(dir)).toEqual(['backup.bin']);
+    } finally {
+      config.maxUploadBytes = limit;
+    }
+
+    // Connection lost.
+    const req = http.request(base + url, {
+      method: 'POST',
+      headers: { origin: base, cookie: c().cookieHeader(), 'x-csrf-token': c().csrf, 'content-type': 'multipart/form-data; boundary=XX', 'content-length': '5000000' },
+    });
+    req.on('error', () => {});
+    req.write('--XX\r\nContent-Disposition: form-data; name="file"; filename="backup.bin"\r\nContent-Type: application/octet-stream\r\n\r\n');
+    req.write(Buffer.alloc(200_000));
+    await vi.waitFor(() => expect(fs.readdirSync(dir)).toHaveLength(2), 5000);
+    req.destroy();
+    await vi.waitFor(() => expect(fs.readdirSync(dir)).toEqual(['backup.bin']), 5000);
+    expect(fs.readFileSync(file, 'utf8')).toBe('original\n');
+
+    // And one that works replaces it, keeping the permissions.
+    expect((await c().req('POST', url, form('new\n'))).status).toBe(200);
+    expect(fs.readFileSync(file, 'utf8')).toBe('new\n');
+    expect(fs.statSync(file).mode & 0o7777).toBe(0o600);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a sudo save also notices that the file changed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-sudo-'));
+    const file = path.join(dir, 'app.conf');
+    fs.writeFileSync(file, 'old\n');
+    fs.utimesSync(file, 1_700_000_000, 1_700_000_000);
+    // A stand-in for sudo: the machine running the tests may not have it.
+    const run = ctx.ssh.exec.bind(ctx.ssh);
+    const spy = vi.spyOn(ctx.ssh, 'exec').mockImplementation((conn, cmd, opts) => run(conn, cmd.replaceAll('sudo -n ', ''), opts));
+    ctx.db.run('UPDATE hosts SET use_sudo = 1 WHERE id = ?', hostId);
+    try {
+      const rd = await c().get(`/api/sftp/${hostId}/read?sudo=1&path=${encodeURIComponent(file)}`);
+      expect(rd.json).toMatchObject({ content: 'old\n', mtime: 1_700_000_000 });
+      const save = (content: string, expectedMtime?: number) => c().put(`/api/sftp/${hostId}/write`, { path: file, content, expectedMtime, sudo: true });
+      const ok = await save('mine\n', rd.json.mtime);
+      expect(ok.status, ok.text).toBe(200);
+      expect(ok.json.mtime).toBe(Math.floor(fs.statSync(file).mtimeMs / 1000));
+      const stale = await save('mine again\n', rd.json.mtime);
+      expect(stale.status).toBe(409);
+      expect(stale.json.code).toBe('MODIFIED');
+      expect(fs.readFileSync(file, 'utf8')).toBe('mine\n');
+      expect((await save('forced\n')).status).toBe(200);
+      expect(fs.readFileSync(file, 'utf8')).toBe('forced\n');
+    } finally {
+      spy.mockRestore();
+      ctx.db.run('UPDATE hosts SET use_sudo = 0 WHERE id = ?', hostId);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a broken SFTP channel does not take the server down', async () => {
+    const user = ctx.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'admin'")!.id;
+    const lease = await ctx.ssh.lease(user, hostId);
+    const first = await lease.conn.sftp();
+    expect(() => first.emit('error', new Error('malformed packet'))).not.toThrow();
+    expect(await lease.conn.sftp()).not.toBe(first);
+    lease.release();
+  });
+
+  it('editing a host while someone decides on its key discards that attempt', async () => {
+    const h = { name: 'edited midway', hostname: 'localhost', port: sshd.port, username: sshd.user, authType: 'key', keyId };
+    const id = (await c().post('/api/hosts', h)).json.id;
+    const user = ctx.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'admin'")!.id;
+    let asked!: () => void;
+    let answer!: (ok: boolean) => void;
+    const question = new Promise<void>((r) => (asked = r));
+    const attempt = ctx.ssh.lease(user, id, { confirmHostKey: () => (asked(), new Promise((r) => (answer = r))), prompt: async () => null });
+    const failed = expect(attempt).rejects.toMatchObject({ code: 'CONNECT_FAILED' });
+    await question;
+    expect((await c().put(`/api/hosts/${id}`, { ...h, hostname: '127.0.0.1' })).status).toBe(200);
+    await failed;
+    // Saying yes to the old machine's key must not pin it on the new one.
+    answer(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(ctx.db.get<{ host_key_fp: string | null }>('SELECT host_key_fp FROM hosts WHERE id = ?', id)!.host_key_fp).toBeNull();
+    expect(ctx.ssh.list().filter((x) => x.hostId === id)).toHaveLength(0);
+    // The next one connects to the host as it is now.
+    const lease = await ctx.ssh.lease(user, id, { confirmHostKey: async () => true, prompt: async () => null });
+    expect(lease.conn.host.hostname).toBe('127.0.0.1');
+    lease.release();
+    await c().del(`/api/hosts/${id}`);
+  });
+
+  it('disabling an account closes the connections it has open', async () => {
+    const u = await c().post('/api/admin/users', { username: 'leaving', password: 'Another-Horse-Battery-7', role: 'user' });
+    expect(u.status, u.text).toBe(200);
+    ctx.db.run('UPDATE hosts SET shared = 1 WHERE id = ?', hostId);
+    try {
+      await ctx.ssh.lease(u.json.id, hostId);
+      const open = () => ctx.ssh.list().filter((x) => x.userId === u.json.id);
+      expect(open()).toHaveLength(1);
+      expect((await c().req('PATCH', `/api/admin/users/${u.json.id}`, { disabled: true })).status).toBe(200);
+      await vi.waitFor(() => expect(open()).toHaveLength(0), 3000);
+    } finally {
+      ctx.db.run('UPDATE hosts SET shared = 0 WHERE id = ?', hostId);
+      await c().del(`/api/admin/users/${u.json.id}`);
+    }
   });
 
   it('after a host is edited, nothing new runs on the old machine', async () => {
