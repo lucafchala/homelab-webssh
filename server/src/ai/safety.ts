@@ -59,8 +59,12 @@ const positional = (w: string[]) => w.filter((x) => !x.startsWith('-'));
 /** True when a short-option cluster such as -sSLo contains one of the letters. */
 const shortHas = (w: string[], letters: string) =>
   w.some((x) => /^-[A-Za-z0-9]+$/.test(x) && [...x.slice(1)].some((c) => letters.includes(c)));
-/** True when any word is one of the long options, alone or as --opt=value. */
-const longHas = (w: string[], names: string[]) => w.some((x) => names.some((n) => x === `--${n}` || x.startsWith(`--${n}=`)));
+/** True when any word is one of the long options, alone, as --opt=value, or abbreviated (GNU tools accept --outp for --output). */
+const longHas = (w: string[], names: string[]) =>
+  w.some((x) => {
+    const m = /^--([^=]+)/.exec(x);
+    return !!m && names.some((n) => n.startsWith(m[1]));
+  });
 const none = (re: RegExp): RegExp => new RegExp(`^(?!.*(?:^|\\s)(?:${re.source}))`);
 
 /** awk programs can call system(), getline from a command, or print into files and pipes. */
@@ -120,10 +124,15 @@ function operands(w: string[], valueOpts: string[]): string[] {
 const uniqReadOnly = (_a: string, w: string[]) => operands(w, ['-f', '-s', '-w', '--skip-fields', '--skip-chars', '--check-chars']).length <= 1;
 const xxdReadOnly = (_a: string, w: string[]) => operands(w, ['-c', '-g', '-l', '-n', '-o', '-s', '-cols', '-groupsize', '-len', '-name', '-seek']).length <= 1;
 
+/** less can log its input to a file, load key bindings that run commands, and take commands after "+". */
+const lessReadOnly = (_a: string, w: string[]) => !shortHas(w, 'oOk') && !longHas(w, ['log-file', 'LOG-FILE', 'lesskey-file', 'lesskey-src']) && !w.some((x) => /^(\+|-[oOk])/.test(x));
+/** man runs the pager or browser it is told to. */
+const manReadOnly = (_a: string, w: string[]) => !shortHas(w, 'HPC') && !longHas(w, ['html', 'pager', 'config-file']) && !w.some((x) => /^-[HPC]/.test(x));
+
 /** Read-only programs; value = rule the arguments must pass (true = any arguments). */
 const READ_ONLY: Record<string, Rule> = {
-  ls: true, ll: true, la: true, dir: true, tree: none(/-o\b/), cat: true, tac: true, head: true, tail: true, less: true, more: true,
-  grep: true, egrep: true, fgrep: true, rg: none(/--pre(=|\s|$)/), ag: true, wc: true,
+  ls: true, ll: true, la: true, dir: true, tree: none(/-o\b/), cat: true, tac: true, head: true, tail: true, less: lessReadOnly, more: true,
+  grep: true, egrep: true, fgrep: true, rg: none(/--(pre|hostname-bin)(=|\s|$)/), ag: none(/--pager\b/), wc: true,
   sort: (_a, w) => !shortHas(w, 'o') && !longHas(w, ['output', 'compress-program']),
   uniq: uniqReadOnly, cut: true, tr: true, column: true,
   awk: awkReadOnly, gawk: awkReadOnly, mawk: awkReadOnly, jq: true, yq: (_a, w) => !shortHas(w, 'i') && !longHas(w, ['inplace']),
@@ -131,9 +140,9 @@ const READ_ONLY: Record<string, Rule> = {
   uname: true, hostname: (_a, w) => positional(w).length === 0 && !shortHas(w, 'Fb') && !longHas(w, ['file', 'boot']), hostnamectl: /^(status)?\s*$/,
   whoami: true, id: true, groups: true, w: true, who: true, last: true,
   lastlog: (_a, w) => !shortHas(w, 'CS') && !longHas(w, ['clear', 'set']),
-  date: (_a, w) => !shortHas(w, 's') && !longHas(w, ['set']), cal: true, env: true, printenv: true, echo: true, printf: true, pwd: true, which: true, type: true,
+  date: (_a, w) => !shortHas(w, 's') && !longHas(w, ['set']), cal: true, env: true, printenv: true, echo: true, printf: (_a, w) => !shortHas(w, 'v'), pwd: true, which: true, type: true,
   whereis: true, ps: true, pgrep: true, pstree: true, top: true, htop: true, btop: true, vmstat: true, iostat: true, mpstat: true,
-  sar: (_a, w) => !shortHas(w, 'o'), nproc: true, lscpu: true, lsblk: true, blkid: true, lspci: true, lsusb: true, lsmod: true, lshw: true,
+  sar: (_a, w) => !shortHas(w, 'o'), nproc: true, lscpu: true, lsblk: true, blkid: true, lspci: true, lsusb: true, lsmod: true, lshw: none(/-dump\b/),
   dmidecode: none(/--dump-bin\b/), sensors: (_a, w) => !shortHas(w, 's') && !longHas(w, ['set']), findmnt: true, mount: /^$/,
   ip: /^(?!.*(?:^|\s)-(?:b|batch|force)\b)(-\S+\s+)*(a|addr|address|r|route|l|link|n|neigh|neighbour|rule|maddr|monitor)(\s+(s|sh|show|list|ls|lst|get)(\s.*)?)?\s*$/,
   ifconfig: /^(-a|\S+)?\s*$/, ss: (_a, w) => !shortHas(w, 'K') && !longHas(w, ['kill']), netstat: true, ping: true, ping6: true,
@@ -143,7 +152,7 @@ const READ_ONLY: Record<string, Rule> = {
   nmcli: /^(-\S+\s+)*((d|dev|device|c|con|connection|g|general)(\s+(s|show|status|list)(\s+\S+)*)?|(r|radio)(\s+(wifi|wwan|all))?)\s*$/,
   iwconfig: /^(\S+)?\s*$/,
   ethtool: /^((-[iSkagclmeTP]|--(show-\S+|statistics|driver|module-info|eeprom-dump|show-time-stamping|show-permaddr))\s+)?[\w.@:-]+\s*$/,
-  journalctl: none(/--(vacuum-\S+|rotate|flush|sync|relinquish-var|smart-relinquish-var|setup-keys|update-catalog|new-id128)\b/),
+  journalctl: none(/--(vacuum-\S+|rotate|flush|sync|relinquish-var|smart-relinquish-var|setup-keys|update-catalog|new-id128|cursor-file)\b/),
   dmesg: (_a, w) => !shortHas(w, 'cCDEn') && !longHas(w, ['clear', 'read-clear', 'console-off', 'console-on', 'console-level']),
   systemctl: /^(--\S+\s+)*(status|show|list-units|list-unit-files|list-timers|list-sockets|list-dependencies|is-active|is-enabled|is-failed|cat|get-default)\b/,
   timedatectl: /^(status|show|list-timezones)?\s*$/,
@@ -180,7 +189,7 @@ const READ_ONLY: Record<string, Rule> = {
   tcpdump: (a, w) => /(^|\s)-c\s*\d+/.test(a) && !shortHas(w, 'wzWCGZ') && !longHas(w, ['relinquish-privileges']),
   iperf3: /^-c\b(?!.*(?:^|\s)(-F|--file|--logfile|--pidfile|-I)\b)/,
   'docker-compose': /^(ps|logs|config|images|top|version)\b/, tmux: /^(ls|list-sessions|list-windows|info)\b/, screen: /^-ls\b/,
-  find: none(/-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b/), locate: true, man: true, help: true, tldr: true, sudo: true, watch: true,
+  find: none(/-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b/), locate: true, man: manReadOnly, help: true, tldr: true, sudo: true, watch: true,
   'nvidia-smi': none(/-(r|pm|pl|c|e|ac|rac|acp|lgc|rgc|lmc|rmc|am|caa|mig|cc|f)\b|--(gpu-reset|persistence-mode|power-limit|compute-mode|ecc-config|applications-clocks|lock-gpu-clocks|reset-gpu-clocks|lock-memory-clocks|reset-memory-clocks|auto-boost-default|auto-boost-permission|multi-instance-gpu|cuda-clocks|filename)\b/),
   upsc: true, ipmitool: /^(sdr|sensor|sel\s+list|chassis\s+status|fru|lan\s+print|mc\s+info)\b/,
   timeout: true, xargs: true, sed: sedReadOnly, tee: /^\/dev\/null$/,
@@ -300,6 +309,18 @@ export function words(s: string): string[] {
   return out;
 }
 
+/** A word as the program receives it: without the shell's quotes and backslashes. */
+function unquote(word: string): string {
+  return word.replace(/\$?'([^']*)'|\$?"((?:\\.|[^"\\])*)"|\\(.)/gs, (_m, single, double, esc) => single ?? double?.replace(/\\(["\\$`])/g, '$1') ?? esc);
+}
+
+/** Shell syntax that builds words we cannot see: ${x:--delete}, {-print,-delete}, $'\x2d…'. */
+function buildsWords(seg: string): boolean {
+  // Blank out plain quoted strings, but keep $'…' (its escapes) and expansions inside double quotes.
+  const s = seg.replace(/\\.|\$'(?:\\.|[^'\\])*'|'[^']*'|"(?:\\.|[^"\\])*"/gs, (m) => (m[0] === "'" || m[0] === '\\' ? '_' : m[0] === '"' ? m.replace(/[{,]-/g, '_') : m));
+  return /\$\{\w+[^\w}]|\$'[^']*\\|\{(?:[^{}\s]*,)?-/.test(s);
+}
+
 interface Stripped {
   inner: string;
   /** Set when a leading env assignment or a wrapper option can change what actually runs. */
@@ -354,7 +375,11 @@ const CRITICAL_RM_TARGET =
 /** Recursive rm aimed at /, ~, *, or a top-level system directory (or one level below it). */
 function dangerousRm(segment: string): string | null {
   const { inner } = stripWrappers(segment);
-  const parts = inner.split(/\s+/);
+  // Read it as typed and as rm gets it: rm "-rf" / counts, and an unclosed quote must not hide the target.
+  return criticalRm(inner.split(/\s+/)) ?? criticalRm(words(inner).map(unquote));
+}
+
+function criticalRm(parts: string[]): string | null {
   if (parts[0]?.replace(/^.*\//, '') !== 'rm') return null;
   const args = parts.slice(1);
   const recursive = args.some((a) => /^-[a-zA-Z]*[rR]/.test(a) || a === '--recursive');
@@ -403,6 +428,7 @@ export function classifyCommand(command: string): Classification {
 
   const { segments } = splitCommand(cmd);
   for (const seg of segments) {
+    if (buildsWords(seg)) return { risk: 'write', reasons: ['uses shell expansion that can hide options'] };
     if (hasWriteRedirect(seg)) return { risk: 'write', reasons: ['redirects output into a file'] };
     const { inner, unsafe } = stripWrappers(seg);
     if (unsafe) return { risk: 'write', reasons: [unsafe] };
@@ -419,8 +445,11 @@ export function classifyCommand(command: string): Classification {
     }
     const rule = READ_ONLY[prog];
     if (!rule) return { risk: 'write', reasons: [`${prog} may change state`] };
-    const ok = rule === true || (typeof rule === 'function' ? rule(args, words(args)) : rule.test(args));
-    if (!ok) return { risk: 'write', reasons: [`${prog} ${args.split(/\s+/)[0] ?? ''} may change state`.trim()] };
+    const passes = (w: string[], a: string) => rule === true || (typeof rule === 'function' ? rule(a, w) : rule.test(a));
+    // Check the arguments as typed and as the program gets them: find . "-delete" deletes too.
+    const raw = words(args);
+    const plain = raw.map(unquote);
+    if (!passes(raw, args) || !passes(plain, plain.join(' '))) return { risk: 'write', reasons: [`${prog} ${args.split(/\s+/)[0] ?? ''} may change state`.trim()] };
   }
   return { risk: 'read', reasons: [] };
 }

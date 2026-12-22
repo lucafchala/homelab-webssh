@@ -79,6 +79,20 @@ describe('command risk classifier', () => {
     it(`${cmd} → ${risk}`, () => expect(classifyCommand(cmd).risk).toBe(risk));
   }
 
+  // The shell removes quotes and expands words before the program sees its options, so must we.
+  const hidden = [
+    'find . "-delete"', "find . -'delete'", 'find . \\-delete', "find . $'-delete'", 'find . ${x:--delete}', 'find . {-print,-delete}',
+    'printf -v X %s -delete; find . $X', 'sort "-o" /etc/hosts x', 'sort --outp=/etc/hosts x', 'sed "-i" s/a/b/ f', 'sed --in-pl s/a/b/ f', 'curl "-o" f http://x',
+    'curl --outp f http://x', 'git log -1 "--output=f"', 'journalctl "--rotate"', 'dmesg "-C"',
+    // Documented options that write a file or run a program.
+    'journalctl --cursor-file=f', 'lshw -dump f', 'man -P "touch f" ls', 'man --html="touch f" ls', 'ag --pager "touch f" x', 'rg --hostname-bin ./x y', 'less -o f x',
+  ];
+  for (const cmd of hidden) it(`${cmd} → write`, () => expect(classifyCommand(cmd).risk).toBe('write'));
+  for (const cmd of ["cut -d',' -f1 f", "awk -F':' '{print $1}' /etc/passwd", "grep 'foo$' f", 'grep "-x" f', 'ls "$HOME/my dir"', 'ls ${HOME}/x', 'journalctl --since "1 hour ago"', "find /var -name '*.log' -size +1M", "sed -n '1,5p' f", "docker ps --format '{{.Names}}'", 'man ls', 'less f', 'sort -k2 -n f'])
+    it(`${cmd} → read`, () => expect(classifyCommand(cmd).risk).toBe('read'));
+  it('sees a recursive delete behind quoted options', () => expect(classifyCommand('rm "-rf" /').risk).toBe('dangerous'));
+  it('an unclosed quote does not hide a recursive delete', () => expect(classifyCommand('rm -rf " ~').risk).toBe('dangerous'));
+
   it('gives reasons for dangerous commands', () => {
     expect(classifyCommand('mkfs.xfs /dev/sdc').reasons[0]).toMatch(/formats/);
   });

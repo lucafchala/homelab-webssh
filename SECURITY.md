@@ -25,7 +25,7 @@ A web SSH console is a high-value target: whoever controls it controls your home
 - **Root on the WebSSH host or a copy of `.env` + the data volume** gives access to all stored credentials. Protect the machine, keep `.env` at `chmod 600`, and store backups encrypted.
 - If neither `MASTER_KEY` nor `MASTER_KEY_FILE` (a path to a file holding the key, e.g. a Docker secret) is set, an auto-generated key is stored **inside** the data volume (`master.key`) — then a copy of the volume alone is enough. Always set `MASTER_KEY` (the install guide does).
 - An admin account can see the audit log and manage users, but cannot read other users' stored secrets through the UI/API.
-- The risk classifier is a **guard rail, not a sandbox**. Read the commands you approve.
+- The risk classifier is a **guard rail, not a sandbox**. It reads a command as the shell would (quotes, `${x:-…}`, `{a,b}`) and asks when it can't tell, but it doesn't run a shell. Read the commands you approve.
 
 ## Hardening checklist
 
