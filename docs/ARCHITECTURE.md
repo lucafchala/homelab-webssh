@@ -103,7 +103,7 @@ Anthropic assistant turns are echoed back **unchanged** (`raw.content`, includin
 |---|---|
 | `server/test/security.test.ts` | Vault, scrypt, RFC TOTP vectors, CIDR, throttles, sessions, config |
 | `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion, recordings (write error, restart), terminal closed while opening |
-| `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout |
+| `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout (password and 2FA), host edited with a terminal open, prompts while another attempt is connecting, exec timeout, dead terminal clients |
 | `server/test/webkeys.test.ts` | Key bar sticky modifiers (`web/src/terminal/keys.ts`) |
 | `server/test/ai.test.ts` | Mock Anthropic + OpenAI-compatible servers: streaming, thinking, tool calls + risk, raw block round-trip, request shape |
 | `e2e/webssh.spec.ts` | Playwright: setup + TOTP enrolment, add host, host-key + password prompts, typing in the terminal, reload re-attach, help, files, mobile layout |

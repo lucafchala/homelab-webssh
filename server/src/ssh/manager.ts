@@ -176,7 +176,7 @@ export class SshManager {
   private readonly conns = new Map<string, SshConnection>();
   /** Every open connection, including retired ones that a terminal still uses. */
   private readonly open = new Set<SshConnection>();
-  private readonly pending = new Map<string, Promise<SshConnection>>();
+  private readonly pending = new Map<string, { promise: Promise<SshConnection>; interactive: boolean }>();
 
   constructor(
     private readonly deps: { db: Db; vault: Vault; log: FastifyBaseLogger; audit: Audit; targetAllowlist: CidrList },
@@ -189,15 +189,22 @@ export class SshManager {
     const host = Hosts.accessible(this.deps.db, userId, hostId);
     if (!host) throw new SshError('NOT_FOUND', 'Host not found');
     const key = `${userId}:${hostId}`;
-    const existing = this.conns.get(key);
-    if (existing && !existing.closed && !existing.retired) return existing.acquire();
-    let p = this.pending.get(key);
-    if (!p) {
-      p = this.connect(key, userId, host, interaction, depth, [...chain, hostId]).finally(() => this.pending.delete(key));
-      this.pending.set(key, p);
+    const interactive = interaction !== NON_INTERACTIVE;
+    for (;;) {
+      const existing = this.conns.get(key);
+      if (existing && !existing.closed && !existing.retired) return existing.acquire();
+      const p = this.pending.get(key);
+      if (!p) break;
+      try {
+        return (await p.promise).acquire();
+      } catch (err) {
+        // The attempt we joined could not ask anyone (dashboard stats). We can, so try again ourselves.
+        if (!interactive || p.interactive) throw err;
+      }
     }
-    const conn = await p;
-    return conn.acquire();
+    const promise = this.connect(key, userId, host, interaction, depth, [...chain, hostId]).finally(() => this.pending.delete(key));
+    this.pending.set(key, { promise, interactive });
+    return (await promise).acquire();
   }
 
   private async resolveTarget(host: HostRow): Promise<string> {

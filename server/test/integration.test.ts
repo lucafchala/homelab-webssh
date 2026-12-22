@@ -379,6 +379,21 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     }
   });
 
+  it('a terminal still gets its prompts when the dashboard is already connecting', async () => {
+    const h = await c().post('/api/hosts', { name: 'race', hostname: 'localhost', port: sshd.port, username: sshd.user, authType: 'key', keyId });
+    const user = ctx.db.get<{ id: string }>("SELECT id FROM users WHERE username = 'admin'")!.id;
+    const asked: string[] = [];
+    const [stats, terminal] = await Promise.allSettled([
+      ctx.ssh.lease(user, h.json.id),
+      ctx.ssh.lease(user, h.json.id, { confirmHostKey: async (i) => (asked.push(i.fingerprint), true), prompt: async () => null }),
+    ]);
+    expect(stats.status).toBe('rejected');
+    expect(terminal.status).toBe('fulfilled');
+    expect(asked).toHaveLength(1);
+    if (terminal.status === 'fulfilled') terminal.value.release();
+    await c().del(`/api/hosts/${h.json.id}`);
+  });
+
   it('drops a terminal client that stopped answering, without ending the shell', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
