@@ -457,6 +457,21 @@ export class SshManager {
         let timedOut = false;
         let code: number | null = null;
         let signal: string | null = null;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve({
+            code,
+            signal,
+            stdout: Buffer.concat(out).toString('utf8'),
+            stderr: Buffer.concat(errOut).toString('utf8'),
+            truncated,
+            timedOut,
+            durationMs: Date.now() - started,
+          });
+        };
         const timer = setTimeout(() => {
           timedOut = true;
           try {
@@ -465,6 +480,8 @@ export class SshManager {
             /* not all servers support signals */
           }
           stream.close();
+          // sshd only confirms the close once the command exits, and a command can ignore the signals.
+          setTimeout(finish, 1000).unref();
         }, timeoutMs);
         stream.on('data', (d: Buffer) => {
           if (outLen < maxBytes) out.push(d.subarray(0, maxBytes - outLen));
@@ -480,18 +497,7 @@ export class SshManager {
           code = c;
           signal = s ?? null;
         });
-        stream.on('close', () => {
-          clearTimeout(timer);
-          resolve({
-            code,
-            signal,
-            stdout: Buffer.concat(out).toString('utf8'),
-            stderr: Buffer.concat(errOut).toString('utf8'),
-            truncated,
-            timedOut,
-            durationMs: Date.now() - started,
-          });
-        });
+        stream.on('close', finish);
         if (opts.stdin !== undefined) stream.end(opts.stdin);
         else stream.end();
       });

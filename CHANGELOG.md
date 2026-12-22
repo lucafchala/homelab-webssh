@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Closing a terminal while its shell is still opening is no longer audited as a failed `terminal.open`.
 - Session recordings: a full disk stops the recording (and logs it) instead of crashing the server with every open terminal; recordings cut short by a restart are closed at startup, so `RECORDINGS_RETENTION_DAYS` applies to them too.
 - Terminals: a client that vanished without closing (phone out of range) is dropped after about 100 s without an answer, instead of holding back the output for the other devices attached to the session.
+- Commands that ignore signals no longer outlive their timeout: the answer comes about a second after it, marked as timed out.
 
 ### Changed
 - Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.

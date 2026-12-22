@@ -373,6 +373,13 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     }
   });
 
+  it('a hung command that ignores signals still times out', async () => {
+    const t0 = Date.now();
+    const r = await c().post(`/api/hosts/${hostId}/exec`, { command: "trap '' HUP TERM PIPE; echo go; sleep 6; sleep 6", timeoutSec: 1 });
+    expect(r.json.timedOut).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(4000);
+  });
+
   it('installs a key on a host (ssh-copy-id) idempotently', async () => {
     const k2 = await c().post('/api/keys/generate', { name: 'second', type: 'ed25519' });
     const r = await c().post(`/api/keys/${k2.json.id}/install`, { hostId, switchHost: false });
