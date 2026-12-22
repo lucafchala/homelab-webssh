@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.js';
 import type { AppContext } from '../src/context.js';
 import { freePort } from './helpers/sshd.js';
 import { Client } from './helpers/client.js';
+import { supportsAdaptiveThinking, supportsDefaultFallback } from '../src/ai/anthropic.js';
 
 /** Fake LLM endpoints speaking the Anthropic Messages SSE and OpenAI chat-completions SSE formats. */
 function startMockLlm() {
@@ -200,5 +201,17 @@ describe('AI assistant (mock providers)', () => {
   it('agent mode requires a host', async () => {
     const r = await chat({ mode: 'agent', messages: [{ role: 'user', content: 'x' }] });
     expect(r.status).toBe(400);
+  });
+});
+
+describe('Anthropic model capabilities', () => {
+  it('turns on adaptive thinking for Claude 4.6 and later, and Haiku from 5.5', () => {
+    for (const m of ['claude-opus-4-6', 'claude-sonnet-4-6', 'claude-opus-5', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2', 'claude-haiku-5-5']) expect(supportsAdaptiveThinking(m), m).toBe(true);
+    for (const m of ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-1']) expect(supportsAdaptiveThinking(m), m).toBe(false);
+  });
+
+  it('asks for the default refusal fallback only where the API takes it', () => {
+    for (const m of ['claude-opus-5', 'claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-fable-5-1', 'claude-fable-5-2']) expect(supportsDefaultFallback(m), m).toBe(true);
+    for (const m of ['claude-haiku-5-5', 'claude-opus-4-8', 'claude-sonnet-5', 'llama3']) expect(supportsDefaultFallback(m), m).toBe(false);
   });
 });
