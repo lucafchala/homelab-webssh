@@ -38,7 +38,7 @@
 | `auth/guards.ts` | `account`, `user`, `admin`, `mfa` preHandlers; cookie helpers |
 | `audit.ts` | Audit log (SQLite + structured log line for fail2ban) |
 | `appSettings.ts` | Admin-editable settings (recording, banner, AI provider) stored in DB, seeded from env |
-| `recorder.ts` | asciicast v2 recordings |
+| `recorder.ts` | asciicast v2 recordings; a write error ends only the recording, and rows left open by a restart are closed at startup so retention prunes them |
 | `ssh/manager.ts` | Connection pool keyed by `user:host`, leases + idle close, jump hosts via `forwardOut`, host-key TOFU/pinning, auth sequencing (key → password → keyboard-interactive → prompt), target allowlist, `exec()` helper with timeout/caps, `shq()` shell quoting |
 | `ssh/terminals.ts` | `TerminalSession`: shell channel ↔ WebSocket clients, headless xterm for screen snapshots on re-attach, grace period, backpressure, recording |
 | `ssh/stats.ts`, `ssh/keys.ts` | Stats script + parsers (stats, docker ps, systemd); key generation/inspection/fingerprints |
@@ -102,7 +102,7 @@ Anthropic assistant turns are echoed back **unchanged** (`raw.content`, includin
 | Suite | What |
 |---|---|
 | `server/test/security.test.ts` | Vault, scrypt, RFC TOTP vectors, CIDR, throttles, sessions, config |
-| `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion |
+| `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion, recordings (write error, restart), terminal closed while opening |
 | `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout |
 | `server/test/webkeys.test.ts` | Key bar sticky modifiers (`web/src/terminal/keys.ts`) |
 | `server/test/ai.test.ts` | Mock Anthropic + OpenAI-compatible servers: streaming, thinking, tool calls + risk, raw block round-trip, request shape |

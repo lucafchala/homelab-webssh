@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyCommand, splitCommand } from '../src/ai/safety.js';
 import { parseDockerPs, parseStats, parseSystemdUnits } from '../src/ssh/stats.js';
@@ -14,6 +17,7 @@ import { NON_INTERACTIVE, shq } from '../src/ssh/manager.js';
 import { TerminalManager } from '../src/ssh/terminals.js';
 import { Db } from '../src/db/index.js';
 import { Hosts, Users } from '../src/db/models.js';
+import { Recorder } from '../src/recorder.js';
 
 describe('command risk classifier', () => {
   const cases: [string, 'read' | 'write' | 'dangerous'][] = [
@@ -397,5 +401,53 @@ describe('terminal sessions', () => {
     await started;
     expect(closed).toBe(1);
     expect(audited.filter((e) => e.success === false)).toEqual([]);
+  });
+});
+
+describe('recordings', () => {
+  const setup = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-rec-'));
+    const db = Db.memory();
+    const user = Users.create(db, { username: 'alice', passwordHash: 'x', role: 'admin' });
+    const host = Hosts.create(db, HOST(user.id));
+    return { dir, db, meta: { userId: user.id, hostId: host.id, hostName: 'h', sessionId: 's', cols: 80, rows: 24, title: 't' } };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 100));
+
+  it('a recording that cannot be written does not take the server down', async () => {
+    const { dir, db, meta } = setup();
+    const crashes: unknown[] = [];
+    const before = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', (e) => crashes.push(e));
+    try {
+      const rec = new Recorder(db, dir);
+      fs.rmSync(rec.dir, { recursive: true });
+      const h = rec.start(meta);
+      await tick();
+      h.output(Buffer.from('x'));
+      h.end();
+      await tick();
+      expect(crashes).toEqual([]);
+      expect(rec.get(h.id)?.ended_at).not.toBeNull();
+    } finally {
+      process.removeAllListeners('uncaughtException');
+      for (const l of before) process.on('uncaughtException', l);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('retention also covers recordings cut short by a restart', async () => {
+    const { dir, db, meta } = setup();
+    const h = new Recorder(db, dir).start(meta);
+    h.output(Buffer.from('half a session'));
+    await tick();
+    db.run('UPDATE recordings SET started_at = started_at - ?', 40 * 86400_000);
+    // The process died here: nobody called end().
+    const next = new Recorder(db, dir);
+    expect(next.get(h.id)).toMatchObject({ size: fs.statSync(next.file(h.id)).size });
+    expect(next.prune(30)).toBe(1);
+    expect(fs.existsSync(next.file(h.id))).toBe(false);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
