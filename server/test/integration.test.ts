@@ -454,6 +454,22 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     await c().del(`/api/hosts/${id}`);
   });
 
+  it('disabling an account closes the connections it has open', async () => {
+    const u = await c().post('/api/admin/users', { username: 'leaving', password: 'Another-Horse-Battery-7', role: 'user' });
+    expect(u.status, u.text).toBe(200);
+    ctx.db.run('UPDATE hosts SET shared = 1 WHERE id = ?', hostId);
+    try {
+      await ctx.ssh.lease(u.json.id, hostId);
+      const open = () => ctx.ssh.list().filter((x) => x.userId === u.json.id);
+      expect(open()).toHaveLength(1);
+      expect((await c().req('PATCH', `/api/admin/users/${u.json.id}`, { disabled: true })).status).toBe(200);
+      await vi.waitFor(() => expect(open()).toHaveLength(0), 3000);
+    } finally {
+      ctx.db.run('UPDATE hosts SET shared = 0 WHERE id = ?', hostId);
+      await c().del(`/api/admin/users/${u.json.id}`);
+    }
+  });
+
   it('after a host is edited, nothing new runs on the old machine', async () => {
     const other = await startSshd();
     fs.copyFileSync(sshd.authorizedKeys, other.authorizedKeys);
