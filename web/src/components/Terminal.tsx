@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Signal } from '@preact/signals';
 import {
-  ArrowDown, ArrowUp, Bot, ChevronLeft, ChevronRight, CircleHelp, Clipboard, Columns2, Keyboard, LayoutGrid, Minus, MonitorUp, Plus, Radio, RotateCw, Search, Square, X,
+  ArrowDown, ArrowUp, Bot, ChevronRight, CircleHelp, Clipboard, Columns2, Keyboard, LayoutGrid, Minus, MonitorUp, Plus, Radio, RotateCw, Search, Square, X,
 } from 'lucide-preact';
 import {
   activate, activeController, activeTab, broadcastSet, closeTab, getController, layout, openTerminal, pendingPrompt, stickyAlt, stickyCtrl, stickyShift, tabs, toggleBroadcast, type Tab,
 } from '../terminal/engine';
-import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel } from '../state';
-import { classNames, fillSnippet, isTouch, snippetVars, timeAgo } from '../util';
-import { Modal } from './common';
+import { aiSeed, confirmDialog, helpQuery, hostById, hosts, liveSessions, loadLiveSessions, me, prefs, savePrefs, sidePanel, toast } from '../state';
+import { classNames, fillSnippet, isTouch, pressable, snippetVars, timeAgo } from '../util';
+import { focusOnMount, insertIntoTerminal, Modal } from './common';
 import { promptDialog } from '../state';
 import { snippetPickerOpen } from './Snippets';
 
@@ -44,7 +44,7 @@ function TabStrip() {
         >
           <span class={classNames('dot', t.status === 'ready' ? 'green' : t.status === 'connecting' || t.status === 'reconnecting' ? 'yellow pulse' : 'red')} />
           {broadcastSet.value.has(t.key) && <Radio size={12} class="bc" />}
-          <span class="label truncate grow">{t.hostName}</span>
+          <span class="label truncate grow" {...pressable(() => activate(t.key))} aria-current={activeTab.value === t.key}>{t.hostName}</span>
           <button class="sm ghost icon close" onClick={(e) => (e.stopPropagation(), requestCloseTab(t))} aria-label="Close tab">
             <X size={13} />
           </button>
@@ -79,7 +79,7 @@ export function TerminalTopbar() {
     <>
       <TabStrip />
       <div class="term-toolbar">
-        <button class="ghost icon hide-mobile" title="Detached sessions (attach from any device)" onClick={() => (void loadLiveSessions(), setSessionsOpen(true))}>
+        <button class="ghost icon" title="Running sessions (attach from any device)" onClick={() => (void loadLiveSessions(), setSessionsOpen(true))}>
           <MonitorUp size={16} />
         </button>
         <button class={classNames('ghost icon hide-mobile', layout.value === 'grid' && 'active')} title="Grid / split view" onClick={() => (layout.value = layout.value === 'grid' ? 'tabs' : 'grid')}>
@@ -107,40 +107,46 @@ export function TerminalTopbar() {
   );
 }
 
-export function SessionsModal({ onClose }: { onClose: () => void }) {
+/** Shells still running on the server, to attach from this device. */
+function SessionList({ onAttach }: { onAttach?: () => void }) {
   const attachedIds = new Set(tabs.value.map((t) => t.sessionId));
+  return (
+    <div class="col">
+      {liveSessions.value.map((s) => (
+        <div class="card row" key={s.id}>
+          <div class="grow">
+            <b>{s.hostName}</b> {s.title && <span class="dim">— {s.title}</span>}
+            <div class="small faint">
+              started {timeAgo(s.createdAt)} · active {timeAgo(s.lastActivityAt)} · {s.clients} viewer(s) {s.recording && '· recording'}
+            </div>
+          </div>
+          {attachedIds.has(s.id) ? (
+            <span class="badge green">open here</span>
+          ) : (
+            <button
+              class="primary sm"
+              onClick={() => {
+                openTerminal({ id: s.hostId, name: s.hostName, color: hostById(s.hostId)?.color ?? null }, s.id);
+                onAttach?.();
+              }}
+            >
+              Attach
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SessionsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Running sessions" icon={<MonitorUp size={18} />} onClose={onClose}>
       <p class="dim small">
         Sessions keep running for {me.value?.features.terminalGraceMinutes ?? 30} minutes after you disconnect. Attach from any device — start on your PC, continue on your phone.
       </p>
       {!liveSessions.value.length && <div class="empty">No running sessions.</div>}
-      <div class="col">
-        {liveSessions.value.map((s) => (
-          <div class="card row" key={s.id}>
-            <div class="grow">
-              <b>{s.hostName}</b> {s.title && <span class="dim">— {s.title}</span>}
-              <div class="small faint">
-                started {timeAgo(s.createdAt)} · active {timeAgo(s.lastActivityAt)} · {s.clients} viewer(s) {s.recording && '· recording'}
-              </div>
-            </div>
-            {attachedIds.has(s.id) ? (
-              <span class="badge green">open here</span>
-            ) : (
-              <button
-                class="primary sm"
-                onClick={() => {
-                  const h = hostById(s.hostId);
-                  openTerminal({ id: s.hostId, name: s.hostName, color: h?.color ?? null }, s.id);
-                  onClose();
-                }}
-              >
-                Attach
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
+      <SessionList onAttach={onClose} />
     </Modal>
   );
 }
@@ -205,16 +211,21 @@ function SearchBar({ onClose }: { onClose: () => void }) {
     if (dir === 'next') c.search.findNext(q, opts);
     else c.search.findPrevious(q, opts);
   };
+  const close = () => {
+    c?.search.clearDecorations();
+    onClose();
+    c?.focus();
+  };
   return (
     <div class="term-search">
       <input
-        autoFocus
+        ref={focusOnMount}
         placeholder="Search scrollback…"
         value={q}
         onInput={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') find(e.shiftKey ? 'prev' : 'next');
-          if (e.key === 'Escape') onClose();
+          if (e.key === 'Escape') close();
         }}
       />
       <button class="sm icon" onClick={() => find('prev')} title="Previous">
@@ -223,7 +234,7 @@ function SearchBar({ onClose }: { onClose: () => void }) {
       <button class="sm icon" onClick={() => find('next')} title="Next">
         <ArrowDown size={14} />
       </button>
-      <button class="sm icon ghost" onClick={() => (c?.search.clearDecorations(), onClose())}>
+      <button class="sm icon ghost" onClick={close} title="Close search">
         <X size={14} />
       </button>
     </div>
@@ -236,6 +247,9 @@ export function TerminalPage() {
   const [search, setSearch] = useState(false);
   searchOpen.set = setSearch;
   const list = tabs.value;
+  useEffect(() => {
+    if (!list.length) loadLiveSessions().catch(() => {}); // only fills the list below
+  }, [list.length]);
   useEffect(() => {
     requestAnimationFrame(() => {
       for (const t of list) getController(t.key)?.fit();
@@ -250,12 +264,18 @@ export function TerminalPage() {
           <p class="dim">Pick a host to connect.</p>
           <div class="row wrap center mt">
             {hosts.value.slice(0, 8).map((h) => (
-              <button key={h.id} onClick={() => openTerminal(h)}>
-                {h.name}
+              <button key={h.id} onClick={() => openTerminal(h)} style={{ maxWidth: '100%' }}>
+                <span class="truncate">{h.name}</span>
               </button>
             ))}
           </div>
         </div>
+        {liveSessions.value.length > 0 && (
+          <div style={{ maxWidth: '560px', margin: '0 auto' }}>
+            <div class="group-label">Running sessions</div>
+            <SessionList />
+          </div>
+        )}
       </div>
     );
   }
@@ -290,6 +310,7 @@ function arrow(c: string) {
 
 export function KeyBar({ onSearch }: { onSearch: () => void }) {
   const [page, setPage] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
   const send = (s: string) => {
     const c = activeController();
     if (!c) return;
@@ -352,14 +373,8 @@ export function KeyBar({ onSearch }: { onSearch: () => void }) {
     </>,
   ];
   return (
-    <div class="keybar" role="toolbar" aria-label="Extra keys">
-      <button onMouseDown={keepFocus} onClick={() => setPage((page + pages.length - 1) % pages.length)} title="Previous keys">
-        <ChevronLeft size={16} />
-      </button>
+    <div class="keybar" role="toolbar" aria-label="Extra keys" ref={bar}>
       {pages[page]}
-      <button onMouseDown={keepFocus} onClick={() => setPage((page + 1) % pages.length)} title="More keys">
-        <ChevronRight size={16} />
-      </button>
       <button onMouseDown={keepFocus} onClick={() => activeController()?.pasteFromClipboard()} title="Paste">
         <Clipboard size={16} />
       </button>
@@ -397,14 +412,25 @@ export function KeyBar({ onSearch }: { onSearch: () => void }) {
       >
         <Keyboard size={16} />
       </button>
-      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.max(8, prefs.value.fontSize - 1) }).then(() => activeController()?.applyPrefs())}>
+      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.max(8, prefs.value.fontSize - 1) }).then(() => activeController()?.applyPrefs())} aria-label="Smaller font">
         A−
       </button>
-      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.min(32, prefs.value.fontSize + 1) }).then(() => activeController()?.applyPrefs())}>
+      <button onMouseDown={keepFocus} onClick={() => savePrefs({ fontSize: Math.min(32, prefs.value.fontSize + 1) }).then(() => activeController()?.applyPrefs())} aria-label="Larger font">
         A+
       </button>
       <button onMouseDown={keepFocus} onClick={() => (layout.value = layout.value === 'grid' ? 'tabs' : 'grid')} title="Layout" class="hide-mobile">
         <Columns2 size={16} />
+      </button>
+      <button
+        class="more"
+        onMouseDown={keepFocus}
+        onClick={() => {
+          setPage((page + 1) % pages.length);
+          bar.current?.scrollTo({ left: 0 });
+        }}
+        title="More keys"
+      >
+        <ChevronRight size={16} />
       </button>
     </div>
   );
@@ -416,6 +442,7 @@ export function runSnippetPicker() {
 }
 
 export async function insertSnippet(command: string, run: boolean) {
+  if (!activeController()) return void toast('Open a terminal first', 'error');
   const vars = snippetVars(command);
   let values: Record<string, string> = {};
   if (vars.length) {
@@ -423,11 +450,7 @@ export async function insertSnippet(command: string, run: boolean) {
     if (!r) return;
     values = r;
   }
-  const cmd = fillSnippet(command, values);
-  const c = activeController();
-  if (!c) return;
-  c.sendText(cmd.replace(/\n/g, '\r') + (run ? '\r' : ''));
-  c.focus();
+  insertIntoTerminal(fillSnippet(command, values), run);
 }
 
 // ------------------------------------------------------------------ host key / auth prompts from the SSH connection
@@ -440,12 +463,14 @@ export function TerminalPrompts() {
   const done = (payload: { accept?: boolean; responses?: string[] | null }) => {
     c?.answer(p.requestId, payload);
     pendingPrompt.value = null;
-    setTimeout(() => c?.focus(), 50);
+    // The next prompt (password after host key) may already be up: typing must land there.
+    setTimeout(() => !pendingPrompt.value && c?.focus(), 50);
   };
   if (p.kind === 'hostkey') {
     const m = p.msg;
     return (
       <Modal
+        key={p.requestId}
         title="Verify host key"
         onClose={() => done({ accept: false })}
         footer={
@@ -478,6 +503,7 @@ export function TerminalPrompts() {
   };
   return (
     <Modal
+      key={p.requestId}
       title={m.title || 'Authentication'}
       onClose={() => done({ responses: null })}
       footer={

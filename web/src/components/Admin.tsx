@@ -24,11 +24,11 @@ function UsersTab() {
       fields: [
         { name: 'username', label: 'Username', required: true },
         { name: 'password', label: 'Temporary password', type: 'password', required: true },
-        { name: 'role', label: 'Role (user / admin)', value: 'user', required: true },
+        { name: 'role', label: 'Role', value: 'user', options: [{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin (manages users, sees the audit log)' }] },
       ],
       confirmText: 'Create',
     });
-    if (r) await run(() => api.post('/api/admin/users', { username: r.username, password: r.password, role: r.role === 'admin' ? 'admin' : 'user' }), 'User created');
+    if (r) await run(() => api.post('/api/admin/users', { username: r.username, password: r.password, role: r.role }), 'User created');
   };
   if (!data) return <Spinner />;
   return (
@@ -40,7 +40,7 @@ function UsersTab() {
         </button>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
           <thead>
             <tr>
               <th>User</th>
@@ -58,15 +58,31 @@ function UsersTab() {
                   {u.id === me.value?.user.id && <span class="badge blue">you</span>}
                 </td>
                 <td>{u.role}</td>
-                <td class="hide-sm">{u.totpEnabled || u.passkeys ? <span class="badge green">{[u.totpEnabled && 'TOTP', u.passkeys && `${u.passkeys} passkey`].filter(Boolean).join(' + ')}</span> : <span class="badge">none</span>}</td>
-                <td class="small hide-sm">{timeAgo(u.lastLoginAt)}</td>
-                <td class="nowrap" style={{ textAlign: 'right' }}>
+                <td>{u.totpEnabled || u.passkeys ? <span class="badge green">{[u.totpEnabled && 'TOTP', u.passkeys && `${u.passkeys} passkey`].filter(Boolean).join(' + ')}</span> : <span class="badge">no 2FA</span>}</td>
+                <td class="small">
+                  <span class="show-mobile">last sign-in </span>
+                  {timeAgo(u.lastLoginAt)}
+                </td>
+                <td class="nowrap whole" style={{ textAlign: 'right' }}>
                   {u.id !== me.value?.user.id && (
                     <>
-                      <button class="sm ghost" onClick={() => run(() => api.patch(`/api/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' }), 'Role changed')}>
+                      <button
+                        class="sm ghost"
+                        onClick={async () => {
+                          const up = u.role !== 'admin';
+                          if (await confirmDialog({ title: up ? `Make ${u.username} an admin?` : `Remove admin rights from ${u.username}?`, message: up ? 'Admins manage users, can edit every host and read the audit log.' : undefined, confirmText: up ? 'Make admin' : 'Make user' }))
+                            await run(() => api.patch(`/api/admin/users/${u.id}`, { role: up ? 'admin' : 'user' }), 'Role changed');
+                        }}
+                      >
                         {u.role === 'admin' ? 'Make user' : 'Make admin'}
                       </button>
-                      <button class="sm ghost" onClick={() => run(() => api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled }), u.disabled ? 'Enabled' : 'Disabled')}>
+                      <button
+                        class="sm ghost"
+                        onClick={async () => {
+                          if (u.disabled || (await confirmDialog({ title: `Disable ${u.username}?`, message: 'They are signed out and cannot sign in until you enable the account again.', danger: true, confirmText: 'Disable' })))
+                            await run(() => api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled }), u.disabled ? 'Enabled' : 'Disabled');
+                        }}
+                      >
                         {u.disabled ? 'Enable' : 'Disable'}
                       </button>
                     </>
@@ -97,6 +113,7 @@ function UsersTab() {
                   {u.id !== me.value?.user.id && (
                     <button
                       class="sm ghost icon danger"
+                      title="Delete user"
                       onClick={async () => {
                         if (await confirmDialog({ title: `Delete ${u.username}?`, message: 'Their hosts, keys and snippets are deleted too.', danger: true, typeToConfirm: u.username, confirmText: 'Delete' }))
                           await run(() => api.del(`/api/admin/users/${u.id}`), 'Deleted');
@@ -152,7 +169,7 @@ function AuditTab() {
         <Spinner />
       ) : (
         <div class="table-wrap" style={{ maxHeight: '65vh' }}>
-          <table class="table">
+          <table class="table stack">
             <thead>
               <tr>
                 <th>Time</th>
@@ -174,9 +191,14 @@ function AuditTab() {
                   <td class="small truncate" style={{ maxWidth: '220px' }} title={a.target ?? ''}>
                     {a.target}
                   </td>
-                  <td class="small mono hide-sm">{a.ip}</td>
-                  <td class="small mono hide-sm truncate" style={{ maxWidth: '320px' }} title={a.details ? JSON.stringify(a.details) : ''}>
-                    {a.details ? JSON.stringify(a.details) : ''}
+                  <td class="small mono">{a.ip}</td>
+                  <td class="small mono whole details">
+                    {a.details && (
+                      <details>
+                        <summary class="truncate">{JSON.stringify(a.details)}</summary>
+                        <pre>{JSON.stringify(a.details, null, 2)}</pre>
+                      </details>
+                    )}
                   </td>
                 </tr>
               ))}

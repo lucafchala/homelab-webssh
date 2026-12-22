@@ -24,6 +24,19 @@ export type SshErrorCode =
   | 'TIMEOUT'
   | 'JUMP_LOOP';
 
+/** What a failed connection means for the person reading it; the raw error stays when it isn't a known one. */
+export function connectErrorText(where: string, err: Error & { code?: string }): string {
+  const hint = {
+    ECONNREFUSED: 'refused the connection. Is the SSH server running, and is this the right port?',
+    EHOSTUNREACH: 'is unreachable. Is it turned on and on the same network?',
+    ENETUNREACH: 'is unreachable from this server. Check its network or VPN.',
+    ETIMEDOUT: 'did not answer. Is it turned on, and does a firewall allow this port?',
+    ENOTFOUND: 'was not found. Check the hostname and the DNS.',
+    EAI_AGAIN: 'could not be looked up. Check the hostname and the DNS.',
+  }[err.code ?? ''];
+  return hint ? `${where} ${hint} (${err.code})` : `${where}: ${err.message}`;
+}
+
 export class SshError extends Error {
   constructor(
     readonly code: SshErrorCode,
@@ -439,7 +452,7 @@ export class SshManager {
         if (err.level === 'client-authentication' || /authentication methods failed/i.test(err.message)) {
           return fail(new SshError('AUTH_FAILED', `Authentication failed for ${username}@${host.hostname}`));
         }
-        fail(new SshError('CONNECT_FAILED', `${host.hostname}:${host.port}: ${err.message}`));
+        fail(new SshError('CONNECT_FAILED', connectErrorText(`${host.hostname}:${host.port}`, err)));
       });
 
       client.on('close', () => fail(hostKeyError ?? new SshError('CONNECT_FAILED', 'Connection closed during setup')));

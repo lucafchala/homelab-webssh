@@ -5,7 +5,7 @@ import { api } from '../api';
 import { confirmDialog, hosts, isAdmin, loadSnippets, promptDialog, snippets, toast } from '../state';
 import type { ExecResult, Snippet } from '../types';
 import { classNames, fillSnippet, snippetVars } from '../util';
-import { CopyButton, Empty, Modal } from './common';
+import { closeForm, CopyButton, Empty, Modal, NoMatch } from './common';
 import { insertSnippet } from './Terminal';
 
 export const snippetPickerOpen = signal(false);
@@ -48,7 +48,8 @@ export function SnippetPicker() {
 }
 
 function SnippetForm({ s, onClose }: { s: Snippet | null; onClose: () => void }) {
-  const [f, setF] = useState({ name: s?.name ?? '', command: s?.command ?? '', description: s?.description ?? '', tags: s?.tags.join(', ') ?? '', shared: s?.shared ?? false });
+  const [initial] = useState({ name: s?.name ?? '', command: s?.command ?? '', description: s?.description ?? '', tags: s?.tags.join(', ') ?? '', shared: s?.shared ?? false });
+  const [f, setF] = useState(initial);
   const [error, setError] = useState('');
   const save = async () => {
     try {
@@ -64,7 +65,7 @@ function SnippetForm({ s, onClose }: { s: Snippet | null; onClose: () => void })
   return (
     <Modal
       title={s ? 'Edit snippet' : 'New snippet'}
-      onClose={onClose}
+      onClose={() => closeForm(JSON.stringify(f) !== JSON.stringify(initial), onClose)}
       size="wide"
       footer={
         <>
@@ -177,7 +178,7 @@ function MultiRun({ s, onClose }: { s: Snippet; onClose: () => void }) {
       <div class="col">
         {Object.entries(results).map(([id, res]) => (
           <details key={id} open class="card" style={{ padding: '8px' }}>
-            <summary class="row" style={{ cursor: 'pointer' }}>
+            <summary class="row wrap" style={{ cursor: 'pointer', overflowWrap: 'anywhere' }}>
               <span class={classNames('dot', res.status === 'running' ? 'yellow pulse' : res.status === 'error' || (res.r && res.r.code !== 0) ? 'red' : 'green')} />
               <b>{hosts.value.find((h) => h.id === id)?.name}</b>
               <span class="small faint">{res.r ? `exit ${res.r.code} · ${res.r.durationMs} ms` : res.error}</span>
@@ -211,9 +212,9 @@ export function SnippetsPage() {
         <h1>
           <Braces size={22} /> Snippets
         </h1>
-        <div style={{ position: 'relative' }}>
+        <div class="filter">
           <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
-          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px', width: '200px' }} />
+          <input placeholder="Search…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
         </div>
         <button class="primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> New snippet
@@ -242,8 +243,10 @@ export function SnippetsPage() {
             </button>
           </div>
         </Empty>
+      ) : !list.length ? (
+        <NoMatch q={q} />
       ) : (
-        <div class="card-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+        <div class="card-grid wide">
           {list.map((s) => (
             <div class="card col" key={s.id}>
               <div class="row between">
@@ -252,10 +255,10 @@ export function SnippetsPage() {
                   {s.shared && <span class="badge blue">shared</span>}
                   {s.owned && (
                     <>
-                      <button class="sm ghost icon" onClick={() => setEditing(s)}>
+                      <button class="sm ghost icon" title="Edit" onClick={() => setEditing(s)}>
                         <Edit3 size={14} />
                       </button>
-                      <button class="sm ghost icon" onClick={() => remove(s)}>
+                      <button class="sm ghost icon" title="Delete" onClick={() => remove(s)}>
                         <Trash2 size={14} />
                       </button>
                     </>

@@ -25,6 +25,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
   const termRef = useRef<Terminal | null>(null);
   const events = useRef<[number, string, string][]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -38,14 +39,15 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
     term.open(host.current!);
     termRef.current = term;
     fetch(`/api/recordings/${rec.id}`, { credentials: 'same-origin' })
-      .then((r) => r.text())
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error())))
       .then((text) => {
         const lines = text.split('\n').filter(Boolean);
         events.current = lines.slice(1).map((l) => JSON.parse(l));
         setDuration(events.current.length ? events.current[events.current.length - 1][0] : 0);
         setLoaded(true);
         setPlaying(true);
-      });
+      })
+      .catch(() => setError('Could not load this recording. It may have expired or been deleted.'));
     return () => {
       clearTimeout(state.current.timer);
       term.dispose();
@@ -107,14 +109,14 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
       size="full"
       footer={
         <div class="row" style={{ width: '100%' }}>
-          <button class="icon" onClick={() => (pos >= duration ? (seek(0), setPlaying(true)) : setPlaying(!playing))}>
+          <button class="icon" title={playing ? 'Pause' : 'Play'} onClick={() => (pos >= duration ? (seek(0), setPlaying(true)) : setPlaying(!playing))}>
             {playing ? <Pause size={16} /> : <Play size={16} />}
           </button>
-          <input type="range" min={0} max={duration} step={0.1} value={pos} onInput={(e) => seek(Number(e.currentTarget.value))} class="grow" style={{ minHeight: 0 }} />
+          <input type="range" min={0} max={duration} step={0.1} value={pos} onInput={(e) => seek(Number(e.currentTarget.value))} class="grow" style={{ minHeight: 0 }} aria-label="Position" />
           <span class="small mono nowrap">
             {formatDuration(pos)} / {formatDuration(duration)}
           </span>
-          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: '80px' }}>
+          <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} style={{ width: '80px' }} aria-label="Speed">
             {[0.5, 1, 2, 4, 8].map((s) => (
               <option key={s} value={s}>
                 {s}×
@@ -124,7 +126,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
         </div>
       }
     >
-      {!loaded && <Spinner label="Loading recording…" />}
+      {error ? <div class="alert error">{error}</div> : !loaded && <Spinner label="Loading recording…" />}
       <div ref={host} style={{ background: getTheme(prefs.value.termTheme).background, padding: '6px', borderRadius: '6px', overflow: 'auto' }} />
     </Modal>
   );
@@ -132,7 +134,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
 
 export function RecordingsPage() {
   const [all, setAll] = useState(false);
-  const { data, loading, reload } = useAsync(() => api.get<Rec[]>(`/api/recordings${all ? '?all=1' : ''}`), [all]);
+  const { data, error, loading, reload } = useAsync(() => api.get<Rec[]>(`/api/recordings${all ? '?all=1' : ''}`), [all]);
   const [playing, setPlaying] = useState<Rec | null>(null);
   const remove = async (r: Rec) => {
     if (!(await confirmDialog({ title: 'Delete recording?', danger: true, confirmText: 'Delete' }))) return;
@@ -155,6 +157,16 @@ export function RecordingsPage() {
         Recording mode: <b>{me.value?.features.recording}</b>. {me.value?.features.recording === 'per-host' && 'Enable "Record terminal sessions" on a host to record it.'} Only terminal output is recorded (asciicast v2 — also playable with asciinema).
       </p>
       {loading && <Spinner />}
+      {error && (
+        <div class="alert error">
+          {error}
+          <div class="row mt">
+            <button class="sm" onClick={reload}>
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
       {data && !data.length && <Empty icon={<Video size={40} />} title="No recordings yet" />}
       {data && data.length > 0 && (
         <div class="table-wrap">
@@ -187,7 +199,7 @@ export function RecordingsPage() {
                       <Download size={14} />
                     </a>
                     {r.endedAt && (
-                      <button class="sm ghost icon" onClick={() => remove(r)}>
+                      <button class="sm ghost icon" title="Delete" onClick={() => remove(r)}>
                         <Trash2 size={14} />
                       </button>
                     )}

@@ -6,7 +6,7 @@ import { api } from '../api';
 import { confirmDialog, hostById, hosts, toast } from '../state';
 import { openTerminal, runOnHost } from '../terminal/engine';
 import { classNames, formatBytes, formatDuration } from '../util';
-import { Empty, Modal, Spinner } from './common';
+import { Empty, Modal, NoMatch, Spinner } from './common';
 import { useFocusHost } from './Files';
 import { wakeHost } from './Hosts';
 
@@ -37,18 +37,21 @@ function Bar({ pct }: { pct: number }) {
   );
 }
 
-function errorBox(err: string, code: string | undefined, hostId: string) {
+function errorBox(err: string, code: string | undefined, hostId: string, retry: () => void) {
   const h = hostById(hostId);
   return (
     <div class="alert error">
       {err}
-      {(code === 'HOST_KEY_UNKNOWN' || code === 'AUTH_FAILED') && h && (
-        <div class="mt">
+      <div class="row wrap mt">
+        {(code === 'HOST_KEY_UNKNOWN' || code === 'AUTH_FAILED') && h && (
           <button class="primary sm" onClick={() => openTerminal(h)}>
             <TerminalSquare size={14} /> Open a terminal to connect first
           </button>
-        </div>
-      )}
+        )}
+        <button class="sm" onClick={retry}>
+          Retry
+        </button>
+      </div>
     </div>
   );
 }
@@ -64,7 +67,7 @@ export function DashboardPage() {
         <h1>
           <Gauge size={22} /> Dashboard
         </h1>
-        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} style={{ width: 'auto', minWidth: '160px' }}>
+        <select value={hostId ?? ''} onChange={(e) => setHostId(e.currentTarget.value)} aria-label="Host">
           {hosts.value.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
@@ -118,14 +121,14 @@ function PowerMenu({ hostId, name }: { hostId: string; name: string }) {
     }
   };
   return (
-    <>
-      <button class="icon" title="Reboot" onClick={() => act('reboot')}>
-        <RotateCw size={15} />
+    <div class="row">
+      <button onClick={() => act('reboot')}>
+        <RotateCw size={15} /> Reboot
       </button>
-      <button class="icon danger" title="Shut down" onClick={() => act('poweroff')}>
-        <PowerOff size={15} />
+      <button class="danger" onClick={() => act('poweroff')}>
+        <PowerOff size={15} /> Shut down
       </button>
-    </>
+    </div>
   );
 }
 
@@ -156,7 +159,7 @@ function Overview({ hostId }: { hostId: string }) {
     return () => clearInterval(t);
   }, [auto, hostId, err]);
 
-  if (err) return errorBox(err.message, err.code, hostId);
+  if (err) return errorBox(err.message, err.code, hostId, load);
   if (!s) return <Spinner label="Collecting stats…" />;
   const memUsed = s.memory ? (s.memory.totalKb - s.memory.availableKb) * 1024 : 0;
   return (
@@ -170,7 +173,7 @@ function Overview({ hostId }: { hostId: string }) {
           <label class="check small">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> live
           </label>
-          <button class="sm icon" onClick={load}>
+          <button class="sm icon" onClick={load} title="Refresh">
             {loading ? <span class="spinner" /> : <RefreshCw size={14} />}
           </button>
         </div>
@@ -220,7 +223,7 @@ function Overview({ hostId }: { hostId: string }) {
           </div>
         </div>
       </div>
-      <div class="card-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))' }}>
+      <div class="card-grid wide">
         <div class="card">
           <h3>
             <HardDrive size={16} /> Disks
@@ -318,16 +321,18 @@ interface Container {
 function LogsModal({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
   const [logs, setLogs] = useState<string | null>(null);
   const [err, setErr] = useState('');
-  const load = () =>
-    api.get<{ logs: string }>(url).then(
+  const load = () => {
+    setErr('');
+    return api.get<{ logs: string }>(url).then(
       (r) => setLogs(r.logs),
       (e: Error) => setErr(e.message),
     );
+  };
   useEffect(() => void load(), [url]);
   return (
     <Modal title={title} icon={<ScrollText size={18} />} onClose={onClose} size="wide" footer={<button onClick={() => (setLogs(null), load())}>Refresh</button>}>
       {err && <div class="alert error">{err}</div>}
-      {logs === null && !err ? <Spinner /> : <pre class="log-view">{logs || '(empty)'}</pre>}
+      {logs === null ? !err && <Spinner /> : <pre class="log-view">{logs || '(empty)'}</pre>}
     </Modal>
   );
 }
@@ -366,7 +371,7 @@ function Docker({ hostId }: { hostId: string }) {
       setBusy(null);
     }
   };
-  if (err) return errorBox(err.message, err.code, hostId);
+  if (err) return errorBox(err.message, err.code, hostId, load);
   if (!list) return <Spinner label="Listing containers…" />;
   const filtered = list.filter((c) => !q || `${c.name} ${c.image} ${c.project}`.toLowerCase().includes(q.toLowerCase()));
   const groups = new Map<string, Container[]>();
@@ -389,10 +394,11 @@ function Docker({ hostId }: { hostId: string }) {
         >
           Update a compose stack…
         </button>
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>
+      {!filtered.length && (q ? <NoMatch q={q} /> : <div class="empty">No containers on this host.</div>)}
       {[...groups].map(([g, cs]) => (
         <div key={g} class="card" style={{ padding: 0 }}>
           <div class="row" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
@@ -503,7 +509,7 @@ function Services({ hostId }: { hostId: string }) {
       setBusy(null);
     }
   };
-  if (err) return errorBox(err.message, err.code, hostId);
+  if (err) return errorBox(err.message, err.code, hostId, load);
   if (!list) return <Spinner label="Listing services…" />;
   const failed = list.filter((s) => s.active === 'failed').length;
   const shown = list.filter(
@@ -518,7 +524,7 @@ function Services({ hostId }: { hostId: string }) {
           </button>
         ))}
         <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '180px' }} />
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>
@@ -579,6 +585,7 @@ function Services({ hostId }: { hostId: string }) {
             ))}
           </tbody>
         </table>
+        {!shown.length && (q ? <NoMatch q={q} /> : <div class="empty">{filter === 'failed' ? 'No failed services.' : 'No services to show.'}</div>)}
       </div>
       {logs && <LogsModal title={`journalctl -u ${logs}`} url={`/api/hosts/${hostId}/services/${encodeURIComponent(logs)}/logs?lines=400`} onClose={() => setLogs(null)} />}
     </div>
@@ -590,6 +597,7 @@ function Updates({ hostId }: { hostId: string }) {
   const [err, setErr] = useState<{ message: string; code?: string } | null>(null);
   const load = () => {
     setR(null);
+    setErr(null);
     api.get<typeof r>(`/api/hosts/${hostId}/updates`).then(setR, (e: Error & { code?: string }) => setErr({ message: e.message, code: e.code }));
   };
   useEffect(load, [hostId]);
@@ -599,7 +607,7 @@ function Updates({ hostId }: { hostId: string }) {
     pacman: 'sudo pacman -Syu',
     apk: 'sudo apk update && sudo apk upgrade',
   };
-  if (err) return errorBox(err.message, err.code, hostId);
+  if (err) return errorBox(err.message, err.code, hostId, load);
   if (!r) return <Spinner label="Checking for updates (uses the cached package index)…" />;
   return (
     <div class="col">
@@ -618,7 +626,7 @@ function Updates({ hostId }: { hostId: string }) {
             <TerminalSquare size={14} /> Upgrade in terminal
           </button>
         )}
-        <button class="sm icon" onClick={load}>
+        <button class="sm icon" onClick={load} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>

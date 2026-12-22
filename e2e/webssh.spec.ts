@@ -128,6 +128,9 @@ test('add a host, verify the host key, authenticate and use the terminal', async
 
   // Password prompt (auth type "ask")
   await expect(page.getByText("e2euser@127.0.0.1's password:")).toBeVisible();
+  // Right after the host-key prompt: what is typed must land in the field, not in the terminal behind it.
+  await page.waitForTimeout(100);
+  await expect(page.locator('.modal input[type=password]')).toBeFocused();
   await page.locator('.modal input[type=password]').fill('Pa55word-e2e!');
   await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -162,6 +165,37 @@ test('file manager lists and edits files over SFTP', async ({ page }) => {
   await page.getByRole('button', { name: 'Files', exact: true }).first().click();
   await expect(page.getByText('Empty folder').or(page.locator('.file-row').first())).toBeVisible({ timeout: 15_000 });
   await shot(page, '07-files');
+});
+
+test('dialogs take the keyboard and Esc closes only the top one', async ({ page }) => {
+  await login(page);
+  // The command palette is typed into straight away.
+  await page.keyboard.press('Control+Shift+K');
+  await expect(page.locator('.palette input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal')).toHaveCount(0);
+
+  await page.locator('.page .card', { hasText: 'lab-box' }).getByTitle('Edit').click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('.modal')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal')).toHaveCount(1);
+
+  // Tab never reaches the page behind the dialog.
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.modal'))).toBe(true);
+  }
+
+  // Typed text isn't thrown away by a stray Esc.
+  await page.getByLabel('Notes').fill('draft');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Discard unsaved changes?')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Notes')).toHaveValue('draft');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
 });
 
 test('mobile layout with key bar', async ({ browser }) => {

@@ -11,8 +11,9 @@
   --border-strong: #484f58;
   --text: #e6edf3;
   --text-dim: #9198a1;
-  --text-faint: #6e7681;
-  --accent: #2f81f7;
+  --text-faint: #848d97; /* faint text and accents keep 4.5:1 on every surface */
+  --accent: #4493f8;
+  --accent-solid: #1f6feb; /* behind white text */
   --accent-text: #ffffff;
   --accent-soft: rgba(56, 139, 253, 0.15);
   --green: #3fb950;
@@ -20,6 +21,7 @@
   --yellow: #d29922;
   --yellow-soft: rgba(187, 128, 9, 0.15);
   --red: #f85149;
+  --red-solid: #da3633;
   --red-soft: rgba(248, 81, 73, 0.15);
   --purple: #a371f7;
   --shadow: 0 8px 24px rgba(1, 4, 9, 0.6);
@@ -44,14 +46,16 @@
   --border-strong: #afb8c1;
   --text: #1f2328;
   --text-dim: #59636e;
-  --text-faint: #818b98;
+  --text-faint: #656d76;
   --accent: #0969da;
+  --accent-solid: #0969da;
   --accent-soft: rgba(9, 105, 218, 0.1);
   --green: #1a7f37;
   --green-soft: rgba(26, 127, 55, 0.1);
   --yellow: #9a6700;
   --yellow-soft: rgba(154, 103, 0, 0.12);
   --red: #cf222e;
+  --red-solid: #cf222e;
   --red-soft: rgba(207, 34, 46, 0.1);
   --purple: #8250df;
   --shadow: 0 8px 24px rgba(140, 149, 159, 0.3);
@@ -87,6 +91,10 @@ a {
 }
 a:hover {
   text-decoration: underline;
+}
+a.btn {
+  color: var(--text);
+  text-decoration: none;
 }
 
 code,
@@ -226,39 +234,44 @@ button:disabled {
   cursor: not-allowed;
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #fff;
 }
 button.primary:hover:not(:disabled) {
   filter: brightness(1.1);
-  background: var(--accent);
+  background: var(--accent-solid);
 }
 button.danger {
   color: var(--red);
 }
 button.danger.solid {
-  background: var(--red);
-  border-color: var(--red);
+  background: var(--red-solid);
+  border-color: var(--red-solid);
   color: #fff;
 }
-button.ghost {
+button.ghost,
+.btn.ghost {
   background: transparent;
   border-color: transparent;
 }
-button.ghost:hover:not(:disabled) {
+button.ghost:hover:not(:disabled),
+.btn.ghost:hover {
   background: var(--bg-hover);
 }
-button.icon {
+button.icon,
+.btn.icon {
   padding: 4px;
   min-width: 32px;
 }
-button.sm {
+button.sm,
+.btn.sm {
   min-height: 26px;
   padding: 2px 8px;
   font-size: 12px;
 }
-button.sm.icon {
+button.sm.icon,
+.btn.sm.icon {
   min-width: 26px;
   padding: 2px;
 }
@@ -294,7 +307,7 @@ input[type='checkbox'],
 input[type='radio'] {
   width: auto;
   min-height: 0;
-  accent-color: var(--accent);
+  accent-color: var(--accent-solid);
 }
 textarea {
   resize: vertical;
@@ -314,6 +327,8 @@ label {
   color: var(--text-dim);
 }
 label.check {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -415,8 +430,11 @@ label.check {
 }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 12px;
+}
+.card-grid.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
 }
 .alert {
   border-radius: var(--radius-sm);
@@ -707,7 +725,8 @@ table.table {
   display: none;
   gap: 2px;
 }
-.host-item:hover .actions {
+.host-item:hover .actions,
+.host-item:focus-within .actions {
   display: flex;
 }
 .host-color {
@@ -759,6 +778,14 @@ table.table {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.page-header .filter {
+  position: relative;
+  width: 200px;
+}
+.page-header select {
+  width: auto;
+  min-width: 160px;
 }
 
 .side-panel {
@@ -944,16 +971,23 @@ table.table {
 .keybar button {
   min-width: 42px;
   min-height: 38px;
-  padding: 0 8px;
+  padding: 0 6px;
   font-family: var(--mono);
   font-size: 13px;
   border-radius: 6px;
   flex-shrink: 0;
 }
+/* Always in view: the other pages of keys were past 18 buttons of swiping. */
+.keybar .more {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -8px 0 8px -4px var(--bg-elev);
+}
 .keybar button.on {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #fff;
-  border-color: var(--accent);
+  border-color: var(--accent-solid);
 }
 
 /* ------------------------------------------------------------------ modal / dialogs */
@@ -984,6 +1018,7 @@ table.table {
   display: flex;
   flex-direction: column;
   max-height: 88vh;
+  outline: none; /* focused when opened; it isn't a control */
 }
 .modal.wide {
   max-width: 900px;
@@ -1002,6 +1037,7 @@ table.table {
 .modal-head h2 {
   margin: 0;
   flex: 1;
+  min-width: 0;
   font-size: 16px;
   display: flex;
   align-items: center;
@@ -1012,6 +1048,10 @@ table.table {
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+.modal.full .modal-body {
+  display: flex;
+  flex-direction: column;
 }
 .modal-foot {
   display: flex;
@@ -1083,6 +1123,9 @@ table.table {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+.palette-item svg {
+  flex-shrink: 0;
 }
 .palette-item.sel {
   background: var(--accent-soft);
@@ -1279,11 +1322,22 @@ table.table {
 .file-row.selected td {
   background: var(--accent-soft) !important;
 }
+.table td.details {
+  max-width: 320px;
+}
+/* Takes what the other columns leave, so a long name shortens instead of pushing the buttons out of view. */
+.table td.fill {
+  width: 100%;
+  max-width: 0;
+}
 .file-name {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+.file-name svg {
+  flex-shrink: 0;
 }
 .drop-zone {
   position: absolute;
@@ -1396,6 +1450,64 @@ table.table {
   .page {
     padding: 14px 12px 20px;
   }
+  /* The top bar already shows the page name; this one stays for screen readers. */
+  .page-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .page-header:has(> h1:only-child) {
+    margin: 0;
+  }
+  .palette input {
+    padding-right: 46px;
+  }
+  .page-header .filter,
+  .page-header select {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .card:has(> .table) {
+    overflow-x: auto;
+  }
+  .stat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 8px;
+  }
+  /* Tables whose columns don't fit: each row becomes a small block. */
+  .table.stack,
+  .table.stack tbody {
+    display: block;
+  }
+  .table.stack thead {
+    display: none;
+  }
+  .table.stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .table.stack tr:last-child {
+    border-bottom: none;
+  }
+  .table.stack td {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .table.stack td.whole {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left !important;
+    white-space: normal;
+  }
   .bottom-nav {
     display: flex;
     border-top: 1px solid var(--border);
@@ -1445,10 +1557,86 @@ table.table {
   .hide-sm {
     display: none;
   }
+  /* Above the bottom navigation / key bar. */
+  .toasts {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
 }
 @media (min-width: 821px) {
   .show-mobile {
     display: none !important;
+  }
+}
+
+/* Fingers: AGENTS.md asks for ≥ 32 px, and iOS zooms the page when a field's text is under 16 px. */
+@media (pointer: coarse) {
+  button,
+  .btn,
+  .nav-item {
+    min-height: 40px;
+  }
+  button.icon,
+  .btn.icon {
+    min-width: 40px;
+  }
+  button.sm,
+  .btn.sm {
+    min-height: 36px;
+  }
+  button.sm.icon,
+  .btn.sm.icon {
+    min-width: 36px;
+  }
+  .breadcrumbs button {
+    min-height: 34px;
+    min-width: 32px;
+  }
+  input,
+  select,
+  textarea,
+  textarea.code,
+  input.code {
+    font-size: 16px;
+    min-height: 40px;
+  }
+  .otp-input {
+    font-size: 24px;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+  }
+  label.check {
+    min-height: 36px;
+  }
+  summary,
+  .group-label {
+    min-height: 32px;
+    align-content: center;
+  }
+  .side-panel a.small {
+    padding: 6px 0;
+  }
+  .host-item {
+    min-height: 44px;
+  }
+  .editor-host .cm-editor {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .spinner,
+  .dot.pulse {
+    animation-duration: 3s !important; /* still says "working", without the rush */
   }
 }
 

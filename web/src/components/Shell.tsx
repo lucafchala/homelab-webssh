@@ -37,7 +37,7 @@ function Sidebar() {
       <div class="brand">
         <TerminalSquare size={20} color="var(--accent)" /> WebSSH
         <span class="grow" />
-        <button class="ghost icon show-mobile" onClick={() => (drawerOpen.value = false)}>
+        <button class="ghost icon show-mobile" onClick={() => (drawerOpen.value = false)} aria-label="Close menu">
           <X size={18} />
         </button>
       </div>

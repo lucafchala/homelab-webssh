@@ -33,14 +33,14 @@
 
 When your browser disconnects (laptop sleeps, Wi-Fi drops, phone locks), **the shell keeps running on the server** for `TERMINAL_GRACE_MINUTES` (default 30):
 - Same browser: the tab shows *Reconnecting…* and re-attaches by itself, with the screen restored, including full-screen apps like `htop` or `vim`.
-- Another device: click **🖥⬆ (Running sessions)** in the top bar and **Attach**. You can start on the PC and continue on your phone.
+- Another device: open **Terminals** (the running sessions are listed when no tab is open) or click **🖥⬆ (Running sessions)** in the terminal's top bar, and **Attach**. You can start on the PC and continue on your phone.
 - Reloading the page re-attaches your open tabs automatically.
 
 For things that must survive even a server restart or more than 30 minutes away, use `tmux` and set the host's **startup command** to `tmux new -As main`.
 
 ### On a phone
 
-- Tap the terminal to bring up the keyboard. The **key bar** above it has `Esc`, `Tab`, **Ctrl**, **Alt**, **Shift**, arrows, `^C` `^D` `^Z` `^L` `^R`, and symbols like `| ~ / -`. Swipe it or use `‹ ›` for more pages (Home/End/PgUp/PgDn/Del, brackets and symbols, F1–F12, `^A ^B ^E ^W ^U`).
+- Tap the terminal to bring up the keyboard. The **key bar** above it has `Esc`, `Tab`, **Ctrl**, **Alt**, **Shift**, arrows, `^C` `^D` `^Z` `^L` `^R`, and symbols like `| ~ / -`. Swipe it to see the rest; `›`, always at its right end, switches to the next page of keys (Home/End/PgUp/PgDn/Del, brackets and symbols, F1–F12, `^A ^B ^E ^W ^U`).
 - **Ctrl, Alt and Shift are sticky (one-shot)**: tap **Ctrl**, then type `c` to send Ctrl-C. They also work on the bar's own keys — **Ctrl** then `←` jumps back a word, **Shift** then `Tab` is back-tab. A lit key means it is armed; tap it again to cancel.
 - 📋 pastes, 🔍 searches scrollback, `{ }` inserts a snippet, ? opens help, ⌨ hides or shows the keyboard, and A−/A+ change the font size.
 - Install it as an app (see INSTALL.md §7) for a full-screen experience.

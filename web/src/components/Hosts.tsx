@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
   ChevronDown, ChevronRight, Edit3, FileUp, FolderOpen, Gauge, Plus, Power, Search, Server, Share2, Star, TerminalSquare, Trash2, Wifi, Zap,
@@ -6,9 +6,9 @@ import {
 import { api } from '../api';
 import { confirmDialog, focusHostId, go, hosts, isAdmin, keys, loadHosts, loadKeys, me, toast } from '../state';
 import type { Host } from '../types';
-import { classNames, hostLabel, timeAgo } from '../util';
+import { classNames, hostLabel, pressable, timeAgo } from '../util';
 import { openTerminal, tabs } from '../terminal/engine';
-import { Empty, Modal, Spinner } from './common';
+import { closeForm, Empty, Modal, NoMatch, Spinner } from './common';
 
 export const editingHost = signal<Host | 'new' | null>(null);
 export const importOpen = signal(false);
@@ -45,7 +45,7 @@ export async function wakeHost(h: Host) {
 export function HostList({ onPick }: { onPick?: () => void }) {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState(collapsedGroups);
-  const openCount = (id: string) => tabs.value.filter((t) => t.hostId === id && t.status !== 'closed').length;
+  const openCount = (id: string) => tabs.value.filter((t) => t.hostId === id && t.status !== 'closed' && t.status !== 'error').length;
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     return hosts.value.filter((h) => !s || [h.name, h.hostname, h.username, h.group, ...h.tags].some((x) => x.toLowerCase().includes(s)));
@@ -75,7 +75,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
       <div class="search row">
         <div class="grow" style={{ position: 'relative' }}>
           <Search size={14} style={{ position: 'absolute', left: '9px', top: '10px', color: 'var(--text-faint)' }} />
-          <input placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
+          <input aria-label="Search hosts" placeholder="Search hosts…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ paddingLeft: '28px' }} />
         </div>
         {me.value?.features.allowUserHosts && (
           <button class="icon" title="Add host" onClick={() => (editingHost.value = 'new')}>
@@ -95,7 +95,7 @@ export function HostList({ onPick }: { onPick?: () => void }) {
         )}
         {groups.map(([g, list]) => (
           <div key={g}>
-            <div class="group-label" onClick={() => toggle(g)}>
+            <div class="group-label" onClick={() => toggle(g)} {...pressable(() => toggle(g))} aria-expanded={!collapsed.has(g) || !!q}>
               {collapsed.has(g) && !q ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
               {g} <span class="faint">({list.length})</span>
             </div>
@@ -111,9 +111,9 @@ export function HostList({ onPick }: { onPick?: () => void }) {
                   title={`Open terminal: ${hostLabel(h)}`}
                 >
                   <span class="host-color" style={{ background: h.color || 'transparent' }} />
-                  <div class="grow">
-                    <div class="name truncate row" style={{ gap: '6px' }}>
-                      {h.name}
+                  <div class="grow" {...pressable(() => (openTerminal(h), onPick?.()))}>
+                    <div class="name row" style={{ gap: '6px' }}>
+                      <span class="truncate">{h.name}</span>
                       {openCount(h.id) > 0 && <span class="dot green" title={`${openCount(h.id)} open`} />}
                       {h.shared && <Share2 size={11} class="faint" />}
                     </div>
@@ -151,10 +151,10 @@ export function HostsPage() {
         <h1>
           <Server size={22} /> Hosts
         </h1>
-        <input placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} style={{ width: '200px' }} />
+        <input class="filter" placeholder="Filter…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         {me.value?.features.allowUserHosts && (
           <>
-            <button onClick={() => (importOpen.value = true)}>
+            <button onClick={() => (importOpen.value = true)} title="Import ~/.ssh/config">
               <FileUp size={16} /> <span class="hide-mobile">Import ~/.ssh/config</span>
             </button>
             <button class="primary" onClick={() => (editingHost.value = 'new')}>
@@ -167,14 +167,16 @@ export function HostsPage() {
         <Empty icon={<Server size={40} />} title="Add your first server">
           Add a host (IP or hostname), then connect. Tip: generate an SSH key under <b>Keys</b> and use "Install on host" to switch to key login.
         </Empty>
+      ) : !list.length ? (
+        <NoMatch q={q} />
       ) : (
         <div class="card-grid">
           {list.map((h) => (
             <div class="card" key={h.id} style={{ borderTop: h.color ? `3px solid ${h.color}` : undefined }}>
               <div class="row between">
                 <h3 class="truncate" style={{ margin: 0 }}>
-                  {h.favorite && <Star size={14} fill="var(--yellow)" color="var(--yellow)" />}
-                  {h.name}
+                  {h.favorite && <Star size={14} fill="var(--yellow)" color="var(--yellow)" style={{ flexShrink: 0 }} />}
+                  <span class="truncate">{h.name}</span>
                 </h3>
                 {h.group && <span class="badge">{h.group}</span>}
               </div>
@@ -192,7 +194,7 @@ export function HostsPage() {
                 ))}
               </div>
               <div class="faint small mt">Last connected {timeAgo(h.lastConnectedAt)}</div>
-              <div class="row wrap mt">
+              <div class="row wrap mt" style={{ gap: '4px' }}>
                 <button class="primary sm" onClick={() => openTerminal(h)}>
                   <TerminalSquare size={14} /> Connect
                 </button>
@@ -268,7 +270,8 @@ function initialForm(h: Host | null): FormState {
 export function HostFormModal() {
   const target = editingHost.value;
   const existing = target && target !== 'new' ? target : null;
-  const [f, setF] = useState<FormState>(() => initialForm(existing));
+  const [initial] = useState<FormState>(() => initialForm(existing));
+  const [f, setF] = useState(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [test, setTest] = useState<any>(null);
@@ -298,8 +301,15 @@ export function HostFormModal() {
     favorite: f.favorite,
   });
 
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); // Save is below a long form
+  }, [error]);
+
   const save = async (andConnect: boolean) => {
     setError('');
+    if (!f.hostname.trim()) return void setError('Enter the hostname or IP address.');
+    if (!f.username.trim()) return void setError('Enter the username to log in with.');
     setBusy(true);
     try {
       const h = existing ? await api.put<Host>(`/api/hosts/${existing.id}`, payload()) : await api.post<Host>('/api/hosts', payload());
@@ -358,7 +368,7 @@ export function HostFormModal() {
     <Modal
       title={existing ? `Edit ${existing.name}` : 'Add host'}
       icon={<Server size={18} />}
-      onClose={close}
+      onClose={() => closeForm(JSON.stringify(f) !== JSON.stringify(initial), close)}
       size="wide"
       footer={
         <>
@@ -378,7 +388,11 @@ export function HostFormModal() {
       }
     >
       <div class="col gap-lg">
-        {error && <div class="alert error">{error}</div>}
+        {error && (
+          <div class="alert error" role="alert" ref={errorRef}>
+            {error}
+          </div>
+        )}
         <div class="form-grid">
           <label>
             Hostname or IP *
@@ -461,15 +475,16 @@ export function HostFormModal() {
           </label>
           <label>
             Color
-            <div class="row" style={{ gap: '4px' }}>
+            <div class="row wrap" style={{ gap: '4px' }}>
               {COLORS.map((c) => (
                 <button
                   key={c || 'none'}
                   type="button"
                   class={classNames('sm icon', f.color === c && 'active')}
-                  style={{ background: c || 'transparent', width: '26px', minWidth: '26px' }}
+                  style={{ background: c || 'transparent' }}
+                  aria-pressed={f.color === c}
                   onClick={() => set({ color: c })}
-                  title={c || 'none'}
+                  title={c || 'No color'}
                 >
                   {!c && '∅'}
                 </button>

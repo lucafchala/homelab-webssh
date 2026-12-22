@@ -3,8 +3,8 @@ import { Download, KeyRound, Plus, Trash2, Upload } from 'lucide-preact';
 import { api } from '../api';
 import { confirmDialog, hosts, keys, loadHosts, loadKeys, promptDialog, toast } from '../state';
 import type { SshKey } from '../types';
-import { formatDate } from '../util';
-import { CopyButton, Empty, Modal } from './common';
+import { formatDate, pressable } from '../util';
+import { closeForm, CopyButton, Empty, Modal } from './common';
 
 function ImportKey({ onClose }: { onClose: () => void }) {
   const [f, setF] = useState({ name: '', privateKey: '', passphrase: '' });
@@ -21,7 +21,7 @@ function ImportKey({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title="Import private key"
-      onClose={onClose}
+      onClose={() => closeForm(!!(f.name || f.privateKey || f.passphrase), onClose)}
       footer={
         <>
           <button onClick={onClose}>Cancel</button>
@@ -107,10 +107,10 @@ export function KeysPage() {
   const [importing, setImporting] = useState(false);
   const [installing, setInstalling] = useState<SshKey | null>(null);
   const generate = async () => {
-    const r = await promptDialog({ title: 'Generate SSH key', message: 'Ed25519 is recommended (small, fast, secure). RSA 4096 for very old servers.', fields: [{ name: 'name', label: 'Name', value: 'webssh', required: true }, { name: 'type', label: 'Type (ed25519 / ecdsa / rsa)', value: 'ed25519' }], confirmText: 'Generate' });
+    const r = await promptDialog({ title: 'Generate SSH key', message: 'Ed25519 is recommended (small, fast, secure). RSA 4096 for very old servers.', fields: [{ name: 'name', label: 'Name', value: 'webssh', required: true }, { name: 'type', label: 'Type', value: 'ed25519', options: [{ value: 'ed25519', label: 'Ed25519 (recommended)' }, { value: 'ecdsa', label: 'ECDSA' }, { value: 'rsa', label: 'RSA 4096' }] }], confirmText: 'Generate' });
     if (!r) return;
     try {
-      await api.post('/api/keys/generate', { name: r.name, type: (['ed25519', 'ecdsa', 'rsa'].includes(r.type) ? r.type : 'ed25519') });
+      await api.post('/api/keys/generate', { name: r.name, type: r.type });
       await loadKeys();
       toast('Key generated', 'success');
     } catch (err) {
@@ -152,7 +152,7 @@ export function KeysPage() {
           {keys.value.map((k) => (
             <div class="card col" key={k.id}>
               <div class="row between wrap">
-                <b style={{ cursor: 'pointer' }} onClick={() => rename(k)} title="Rename">
+                <b style={{ cursor: 'pointer' }} onClick={() => rename(k)} {...pressable(() => rename(k))} title="Rename">
                   {k.name}
                 </b>
                 <div class="row">
