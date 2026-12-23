@@ -31,6 +31,20 @@ function isOfficialEndpoint(baseUrl: string): boolean {
   }
 }
 
+/**
+ * SDK 1.x sends the key as `Authorization: Bearer`. A custom base URL may be a gateway that only reads
+ * `X-Api-Key`, so there the key keeps going out in that header, and only in it.
+ */
+export function createAnthropicClient(cfg: AiConfig, maxRetries: number): Anthropic {
+  const apiKey = cfg.apiKey ?? '';
+  return new Anthropic({
+    apiKey,
+    baseURL: cfg.baseUrl,
+    maxRetries,
+    ...(isOfficialEndpoint(cfg.baseUrl) ? {} : { defaultHeaders: { 'X-Api-Key': apiKey, Authorization: null } }),
+  });
+}
+
 export function toAnthropicMessages(messages: AiMessage[]): BetaMessageParam[] {
   const out: BetaMessageParam[] = [];
   const pushUserBlocks = (blocks: BetaContentBlockParam[]) => {
@@ -62,7 +76,7 @@ export function toAnthropicMessages(messages: AiMessage[]): BetaMessageParam[] {
 }
 
 export async function streamAnthropic(cfg: AiConfig, req: StreamRequest): Promise<AiAssistantMessage> {
-  const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl, maxRetries: 2 });
+  const client = createAnthropicClient(cfg, 2);
   const tools: BetaTool[] = req.tools.map((t) => ({
     name: t.name,
     description: t.description,
@@ -98,6 +112,9 @@ export async function streamAnthropic(cfg: AiConfig, req: StreamRequest): Promis
     if (err instanceof Anthropic.AuthenticationError) throw new Error('Anthropic rejected the API key (401) — check AI settings');
     if (err instanceof Anthropic.RateLimitError) throw new Error('Anthropic rate limit reached — try again shortly');
     if (err instanceof Anthropic.NotFoundError) throw new Error(`Model "${cfg.model}" not found — check AI settings`);
+    // No status: the network failed, or the connection dropped mid-answer. A cancel by the user is not a failure.
+    if (err instanceof Anthropic.APIUserAbortError) throw err;
+    if (err instanceof Anthropic.APIConnectionError) throw new Error('Lost the connection to the AI provider — try again');
     if (err instanceof Anthropic.APIError) throw new Error(`Anthropic API error ${err.status ?? ''}: ${err.message}`);
     throw err;
   }
@@ -130,7 +147,7 @@ export async function streamAnthropic(cfg: AiConfig, req: StreamRequest): Promis
 }
 
 export async function testAnthropic(cfg: AiConfig): Promise<string> {
-  const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl, maxRetries: 0 });
+  const client = createAnthropicClient(cfg, 0);
   const msg = await client.messages.create({
     model: cfg.model,
     max_tokens: 2000,

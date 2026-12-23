@@ -9,7 +9,7 @@ import { buildApp } from '../src/app.js';
 import type { AppContext } from '../src/context.js';
 import { freePort } from './helpers/sshd.js';
 import { Client } from './helpers/client.js';
-import { supportsAdaptiveThinking, supportsDefaultFallback } from '../src/ai/anthropic.js';
+import { createAnthropicClient, streamAnthropic, supportsAdaptiveThinking, supportsDefaultFallback } from '../src/ai/anthropic.js';
 
 /** Fake LLM endpoints speaking the Anthropic Messages SSE and OpenAI chat-completions SSE formats. */
 function startMockLlm() {
@@ -147,7 +147,10 @@ describe('AI assistant (mock providers)', () => {
     expect(done.message.raw.provider).toBe('anthropic');
 
     const req = mock.requests.at(-1)!;
+    // A custom base URL may be a gateway that only knows X-Api-Key.
     expect(req.headers['x-api-key']).toBe('sk-ant-test');
+    expect(req.headers.authorization).toBeUndefined();
+    expect(req.headers['anthropic-version']).toBe('2026-10-21');
     expect(req.body.model).toBe('claude-opus-5-5');
     expect(req.body.thinking).toEqual({ type: 'adaptive', display: 'summarized' });
     expect(req.body.tools[0]).toMatchObject({ name: 'run_command', eager_input_streaming: true });
@@ -201,6 +204,35 @@ describe('AI assistant (mock providers)', () => {
   it('agent mode requires a host', async () => {
     const r = await chat({ mode: 'agent', messages: [{ role: 'user', content: 'x' }] });
     expect(r.status).toBe(400);
+  });
+});
+
+describe('Anthropic client', () => {
+  const cfg = { provider: 'anthropic' as const, model: 'claude-opus-5-6', apiKey: 'sk-ant-test', maxTokens: 1000 };
+
+  it('sends one credential: Bearer to the official API, X-Api-Key to a custom base URL', async () => {
+    const headersFor = async (baseUrl: string) => {
+      const { req } = await createAnthropicClient({ ...cfg, baseUrl }, 0).buildRequest({ method: 'post', path: '/v1/messages', body: {} });
+      return { bearer: req.headers.get('authorization'), key: req.headers.get('x-api-key') };
+    };
+    expect(await headersFor('https://api.anthropic.com')).toEqual({ bearer: 'Bearer sk-ant-test', key: null });
+    expect(await headersFor('https://gateway.example')).toEqual({ bearer: null, key: 'sk-ant-test' });
+  });
+
+  it('explains a connection that drops in the middle of an answer', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: cfg.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`);
+      setTimeout(() => res.destroy(), 50);
+    });
+    const port = await freePort();
+    await new Promise<void>((r) => server.listen(port, '127.0.0.1', () => r()));
+    try {
+      const run = streamAnthropic({ ...cfg, baseUrl: `http://127.0.0.1:${port}` }, { system: 's', messages: [{ role: 'user', content: 'hi' }], tools: [], onEvent: () => {} } as never);
+      await expect(run).rejects.toThrow('Lost the connection to the AI provider');
+    } finally {
+      server.close();
+    }
   });
 });
 

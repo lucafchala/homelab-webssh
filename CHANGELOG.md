@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Fixed
+- AI assistant: a connection that drops in the middle of an answer says so, instead of showing a bare API error.
 - Mobile key bar: Ctrl/Alt now also modify the bar's own keys (arrows, Home/End, PgUp/PgDn, Del, F1–F12, Tab) instead of staying armed and hijacking the next typed letter; added a **Shift** key (Shift+Tab = back-tab); modifier buttons expose `aria-pressed`.
 - File manager: the "Empty folder" message spans the whole table again instead of being squeezed into the first column.
 - File editor: saving through a symlink updates the file it points to instead of replacing the link, and the file keeps its owner and group.
@@ -45,7 +46,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Clearer messages: a refused, unreachable or unknown host says what to check instead of `connect ECONNREFUSED`; a missing hostname or username is explained in the form; a filter that matches nothing says so (Files used to call the folder empty).
 - Changing a user's role or disabling an account asks first. Key type and user role are chosen from a list (a typo silently became Ed25519 / user).
 - Audit log details open in full with a click or tap.
-- Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.10, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
+- Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 1.22 (API version `2026-10-21`), Fastify 5.12.10, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 
 ### Security
 - Disabling or deleting an account also closes its SSH connections, including the ones still being made, and not only its terminals.
