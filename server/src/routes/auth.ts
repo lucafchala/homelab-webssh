@@ -33,6 +33,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
   const challenges = new TtlMap<string>(5 * 60_000);
   /** TOTP secrets awaiting confirmation, keyed by user id. */
   const pendingTotp = new TtlMap<string>(10 * 60_000);
+  /** Failed sign-ins per username that does not exist: they lock like real ones, or the 423 would tell which accounts exist. */
+  const ghostFailures = new TtlMap<number>(config.loginLockMs);
 
   /**
    * "Sudo mode" for adding a second factor. A session that signed in within
@@ -44,12 +46,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
    */
   const REAUTH_WINDOW_MS = 10 * 60_000;
   const requireRecentAuth = async (req: FastifyRequest, what: string) => {
-    const { user, session } = req.auth!;
+    const { session } = req.auth!;
     if (Date.now() - session.created_at <= REAUTH_WINDOW_MS) return;
     const password = (req.body as { password?: unknown } | null)?.password;
-    if (typeof password === 'string' && password.length > 0 && password.length <= 1024 && (await verifyPassword(password, user.password_hash))) return;
+    if (typeof password === 'string' && password.length > 0 && password.length <= 1024) return confirmPassword(req, password, what, 403);
     audit.write({ ...actor(req), action: what, success: false, details: { reason: 'reauth_required' } });
-    throw new HttpError(403, typeof password === 'string' && password ? 'Password is incorrect' : 'Confirm with your password to continue', 'REAUTH_REQUIRED');
+    throw new HttpError(403, 'Confirm with your password to continue', 'REAUTH_REQUIRED');
   };
 
   const rp = { rpName: 'WebSSH', rpID: config.rpId, origin: config.publicUrl };
@@ -60,7 +62,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     Users.update(db, user.id, { last_login_at: Date.now(), failed_attempts: 0, locked_until: null });
   }
 
-  function recordFailure(req: FastifyRequest, user: UserRow | undefined, username: string, reason: string) {
+  function recordFailure(req: FastifyRequest, user: UserRow | undefined, username: string, reason: string, action = 'auth.login') {
     ctx.ipThrottle.fail(clientIp(req));
     if (user) {
       const attempts = user.failed_attempts + 1;
@@ -68,7 +70,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
       Users.update(db, user.id, { failed_attempts: lock ? 0 : attempts, locked_until: lock ?? user.locked_until });
       if (lock) audit.write({ userId: user.id, username, ip: clientIp(req), action: 'auth.lockout', success: false });
     }
-    audit.write({ userId: user?.id, username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason } });
+    audit.write({ userId: user?.id, username, ip: clientIp(req), action, success: false, details: { reason } });
   }
 
   /** The lockout also covers the second step, for a session that got past the password before the lock. */
@@ -76,6 +78,19 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     if (!user.locked_until || user.locked_until <= Date.now()) return;
     audit.write({ userId: user.id, username: user.username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason: 'locked' } });
     throw new HttpError(423, 'Account temporarily locked after too many failed attempts');
+  }
+
+  /**
+   * The account password, asked again inside a session. Wrong ones count like at sign-in, or a stolen
+   * session could guess the password here without ever being locked out.
+   */
+  async function confirmPassword(req: FastifyRequest, password: string, action: string, status = 401, message = 'Password is incorrect') {
+    checkIpThrottle(req);
+    const user = Users.byId(db, req.auth!.user.id)!;
+    checkLocked(req, user);
+    if (await verifyPassword(password, user.password_hash)) return;
+    recordFailure(req, Users.byId(db, user.id), user.username, 'bad password', action);
+    throw new HttpError(status, message, status === 403 ? 'REAUTH_REQUIRED' : undefined);
   }
 
   function checkIpThrottle(req: FastifyRequest) {
@@ -146,6 +161,13 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     checkIpThrottle(req);
     const user = Users.byUsername(db, body.username);
     if (!user) {
+      const ghost = body.username.toLowerCase();
+      const failures = (ghostFailures.get(ghost) ?? 0) + 1;
+      if (failures > config.loginMaxAttempts) {
+        audit.write({ username: body.username, ip: clientIp(req), action: 'auth.login', success: false, details: { reason: 'locked' } });
+        throw new HttpError(423, 'Account temporarily locked after too many failed attempts');
+      }
+      ghostFailures.set(ghost, failures);
       await burnPasswordCheck(body.password);
       recordFailure(req, undefined, body.username, 'unknown user');
       await sleep(300 + Math.random() * 300);
@@ -333,10 +355,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
   app.post('/api/me/password', { preHandler: guards.account, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const body = parse(z.object({ current: z.string().min(1).max(1024), next: z.string().max(1024) }), req.body);
     const { user, session } = req.auth!;
-    if (!(await verifyPassword(body.current, user.password_hash))) {
-      audit.write({ ...actor(req), action: 'auth.password_change', success: false });
-      throw new HttpError(401, 'Current password is incorrect');
-    }
+    await confirmPassword(req, body.current, 'auth.password_change', 401, 'Current password is incorrect');
     const policy = checkPasswordPolicy(body.next, user.username);
     if (policy) throw badRequest(policy);
     if (body.next === body.current) throw badRequest('New password must differ from the current one');
@@ -358,7 +377,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
   });
 
   app.post('/api/me/totp/enable', { preHandler: guards.account }, async (req) => {
-    const { code } = parse(z.object({ code: z.string().trim() }), req.body);
+    const { code } = parse(z.object({ code: z.string().trim().max(64) }), req.body);
     const { user } = req.auth!;
     const secret = pendingTotp.get(user.id);
     if (!secret) throw badRequest('Enrolment expired, start again');
@@ -376,10 +395,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     return { ok: true, recoveryCodes: codes };
   });
 
-  app.post('/api/me/totp/disable', { preHandler: guards.account }, async (req) => {
-    const { password } = parse(z.object({ password: z.string().min(1) }), req.body);
+  app.post('/api/me/totp/disable', { preHandler: guards.account, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { password } = parse(z.object({ password: z.string().min(1).max(1024) }), req.body);
     const { user } = req.auth!;
-    if (!(await verifyPassword(password, user.password_hash))) throw new HttpError(401, 'Password is incorrect');
+    await confirmPassword(req, password, 'auth.totp_disable');
     if (config.require2fa && Passkeys.count(db, user.id) === 0) {
       throw badRequest('Two-factor authentication is required on this server; add a passkey before disabling TOTP');
     }
@@ -388,10 +407,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     return { ok: true };
   });
 
-  app.post('/api/me/recovery-codes', { preHandler: guards.account }, async (req) => {
-    const { password } = parse(z.object({ password: z.string().min(1) }), req.body);
+  app.post('/api/me/recovery-codes', { preHandler: guards.account, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { password } = parse(z.object({ password: z.string().min(1).max(1024) }), req.body);
     const { user } = req.auth!;
-    if (!(await verifyPassword(password, user.password_hash))) throw new HttpError(401, 'Password is incorrect');
+    await confirmPassword(req, password, 'auth.recovery_codes');
     if (!userHas2fa(ctx, user)) throw badRequest('Enable two-factor authentication first');
     const codes = generateRecoveryCodes();
     Users.update(db, user.id, { recovery_codes: JSON.stringify(codes.map((c) => sha256(c))) });
@@ -448,7 +467,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext, guards
     }
     if (!verification.verified) throw badRequest('Passkey registration failed');
     const info = verification.registrationInfo;
-    const name = (body.name ?? '').trim().slice(0, 64) || `Passkey ${Passkeys.count(db, user.id) + 1}`;
+    const name = (typeof body.name === 'string' ? body.name : '').trim().slice(0, 64) || `Passkey ${Passkeys.count(db, user.id) + 1}`;
     Passkeys.create(db, {
       id: info.credential.id,
       userId: user.id,

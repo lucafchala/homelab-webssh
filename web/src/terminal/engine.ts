@@ -126,7 +126,7 @@ export class TerminalController {
     this.disposables.push(
       this.term.onData((d) => this.onUserInput(d)),
       this.term.onBinary((d) => this.sendBytes(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff))),
-      this.term.onResize(({ cols, rows }) => this.scheduleResize(cols, rows)),
+      this.term.onResize(() => this.scheduleResize()),
       this.term.onTitleChange((title) => updateTab(this.key, { title })),
       this.term.onBell(() => this.onBell()),
       this.term.onSelectionChange(() => {
@@ -309,6 +309,8 @@ export class TerminalController {
 
   /** Start a brand-new session for this tab (after it ended). */
   restart() {
+    // Leaving is not ending: a shell that is only detached would keep running (and recording) for the grace period.
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'close' }));
     this.sessionId = null;
     this.retry = 0;
     this.ws?.close();
@@ -357,7 +359,7 @@ export class TerminalController {
     }
   }
 
-  private scheduleResize(_cols: number, _rows: number) {
+  private scheduleResize() {
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => this.sendResize(), 80);
   }

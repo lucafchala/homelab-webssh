@@ -70,7 +70,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
 
   app.post('/api/admin/users/:id/reset-password', pre, async (req) => {
     const { id } = req.params as { id: string };
-    const { password } = parse(z.object({ password: z.string() }), req.body);
+    const { password } = parse(z.object({ password: z.string().max(1024) }), req.body);
     const target = Users.byId(db, id);
     if (!target) throw notFound();
     const policy = checkPasswordPolicy(password, target.username);
@@ -111,6 +111,8 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
     if (target.role === 'admin' && Users.adminCount(db) <= 1) throw badRequest('At least one active admin is required');
     ctx.terminals.closeAllForUser(id, 'Account deleted');
     ctx.ssh.closeUser(id);
+    // The rows go with the account; the files would stay on disk for good.
+    ctx.recorder.deleteAllOf(id);
     Users.delete(db, id);
     audit.write({ ...actor(req), action: 'admin.user_delete', target: target.username });
     return { ok: true };
@@ -185,6 +187,8 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
     const body = parse(SettingsUpdate, req.body);
     const cur = ctx.settings.get();
     const { apiKey, ...aiRest } = body.ai ?? {};
+    // A saved key belongs to the provider and address it was typed for: change either and it has to be typed again.
+    const aiMoved = (aiRest.provider ?? cur.ai.provider) !== cur.ai.provider || (aiRest.baseUrl ?? cur.ai.baseUrl) !== cur.ai.baseUrl;
     const next = AppSettingsSchema.parse({
       ...cur,
       ...(body.recording ? { recording: body.recording } : {}),
@@ -193,14 +197,14 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext, guard
       ai: {
         ...cur.ai,
         ...aiRest,
-        apiKeyEnc: apiKey === undefined ? cur.ai.apiKeyEnc : apiKey === '' ? null : ctx.vault.encrypt(apiKey, 'ai-key'),
+        apiKeyEnc: apiKey === undefined ? (aiMoved ? null : cur.ai.apiKeyEnc) : apiKey === '' ? null : ctx.vault.encrypt(apiKey, 'ai-key'),
       },
     });
     ctx.settings.save(next);
     audit.write({
       ...actor(req),
       action: 'admin.settings_update',
-      details: { ...body, ai: body.ai ? { ...aiRest, apiKey: apiKey === undefined ? undefined : apiKey ? '(set)' : '(cleared)' } : undefined },
+      details: { ...body, ai: body.ai ? { ...aiRest, apiKey: apiKey === undefined ? (aiMoved && cur.ai.apiKeyEnc ? '(cleared)' : undefined) : apiKey ? '(set)' : '(cleared)' } : undefined },
     });
     return ctx.settings.publicView();
   });

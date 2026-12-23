@@ -44,6 +44,7 @@ export async function fetchTldr(baseUrl: string, name: string): Promise<TldrPage
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.page;
   let page: TldrPage | null = null;
+  let offline = false;
   for (const platform of ['common', 'linux']) {
     try {
       const res = await fetch(`${baseUrl}/${platform}/${encodeURIComponent(key)}.md`, { signal: AbortSignal.timeout(8000) });
@@ -51,10 +52,13 @@ export async function fetchTldr(baseUrl: string, name: string): Promise<TldrPage
         page = parseTldr(await res.text(), platform);
         break;
       }
+      if (res.status !== 404) offline = true;
     } catch {
-      /* offline — fall through */
+      offline = true;
     }
   }
+  // "Could not ask" is not "there is no page": only a real answer is remembered.
+  if (!page && offline) return null;
   cache.set(key, { page, at: Date.now() });
   if (cache.size > 2000) cache.delete(cache.keys().next().value!);
   return page;

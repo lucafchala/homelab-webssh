@@ -15,6 +15,9 @@ services:
     restart: unless-stopped
     init: true
     env_file: .env
+    environment:
+      # Only cloudflared needs it; .env is shared, so blank it here.
+      CLOUDFLARE_TUNNEL_TOKEN: ""
     volumes:
       - webssh-data:/data
     extra_hosts:

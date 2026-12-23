@@ -46,6 +46,9 @@ export function buildSystemPrompt(mode: AiMode, host: HostContext | null): strin
   return s;
 }
 
+/** The "<" of anything that could pass for our own tags. Escaped, not removed: removing lets "</term</terminal>inal>" close up into a tag. */
+const ENVELOPE_TAG = /<(?=\s*\/?\s*(terminal|command_output))/gi;
+
 /** Terminal context is appended to the latest user turn (keeps the system prompt stable for caching). */
 export function wrapTerminalContext(text: string): string {
   const clean = text
@@ -53,7 +56,7 @@ export function wrapTerminalContext(text: string): string {
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
     .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
-    .replace(/<\/?terminal>/gi, '');
+    .replace(ENVELOPE_TAG, '&lt;');
   return `\n\n<terminal>\n${clean.slice(-20_000)}\n</terminal>`;
 }
 
@@ -66,6 +69,6 @@ export function wrapCommandOutput(text: string): string {
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
     .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
-    .replace(/<\/?command_output>/gi, '');
+    .replace(ENVELOPE_TAG, '&lt;');
   return `<command_output>\n${clean}\n</command_output>`;
 }

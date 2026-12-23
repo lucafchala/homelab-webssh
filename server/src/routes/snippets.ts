@@ -46,6 +46,7 @@ export function registerSnippetRoutes(app: FastifyInstance, ctx: AppContext, gua
       tags: JSON.stringify(b.tags),
       shared: b.shared && req.auth!.user.role === 'admin' ? 1 : 0,
     });
+    audit.write({ ...actor(req), action: 'snippet.update', target: b.name, details: { commandChanged: existing.command !== b.command } });
     return publicSnippet(s, req.auth!.user.id);
   });
 
@@ -69,6 +70,7 @@ export function registerSnippetRoutes(app: FastifyInstance, ctx: AppContext, gua
     if (r.user_id !== req.auth!.user.id && req.auth!.user.role !== 'admin') throw forbidden();
     const file = ctx.recorder.file(id);
     if (!fs.existsSync(file)) throw notFound('Recording file missing');
+    if (r.user_id !== req.auth!.user.id) audit.write({ ...actor(req), action: 'recording.view', target: id, details: { host: r.host_name } });
     reply.header('content-type', 'application/x-asciicast');
     reply.header('content-disposition', `attachment; filename="session-${id}.cast"`);
     return reply.send(fs.createReadStream(file));

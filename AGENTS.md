@@ -91,6 +91,7 @@ docs/                  install, user guide, Cloudflare, architecture
 - Preact 11 does **not** add `px` to numeric inline styles: write `style={{ width: '180px' }}`, never `width: 180` (it fails silently). Unitless properties (`flex`, `fontWeight`, `opacity`) stay numeric.
 - `node:sqlite` prints an ExperimentalWarning — scripts pass `--disable-warning=ExperimentalWarning`.
 - The desktop terminal renders with WebGL (canvas) — tests read the screen via `window.__webssh.screen()` (only exposed under `navigator.webdriver`).
+- The test sshd gives commands a throwaway `HOME`; SFTP and interactive shells still start in the real home directory.
 - TOTP codes are single-use per 30 s step (replay protection) — tests must use fresh steps.
 - `PUBLIC_URL` must equal the browser origin (Origin checks, cookies, WebAuthn RP ID). In dev with Vite use `PUBLIC_URL=http://localhost:5173`.
 - Behind Cloudflare Access, direct LAN access fails when `CF_ACCESS_*` is set (no JWT) — by design.

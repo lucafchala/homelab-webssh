@@ -74,11 +74,15 @@ export class AppSettingsStore {
     const s = this.get().ai;
     const provider = s.provider;
     if (provider === 'none') return null;
-    const apiKey = s.apiKeyEnc ? this.vault.decryptString(s.apiKeyEnc, 'ai-key') : this.config.ai.apiKey && this.config.ai.provider === provider ? this.config.ai.apiKey : undefined;
+    const baseUrl = (s.baseUrl || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, '');
+    // The key from the environment only goes to the address it was configured with, never to one typed in the admin page.
+    const envUrl = (this.config.ai.baseUrl || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, '');
+    const envKey = this.config.ai.provider === provider && baseUrl === envUrl ? this.config.ai.apiKey : undefined;
+    const apiKey = s.apiKeyEnc ? this.vault.decryptString(s.apiKeyEnc, 'ai-key') : envKey || undefined;
     return {
       provider,
       model: s.model || DEFAULT_MODELS[provider],
-      baseUrl: (s.baseUrl || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, ''),
+      baseUrl,
       apiKey,
       autoApproveReadOnly: s.autoApproveReadOnly,
       maxTokens: s.maxTokens,

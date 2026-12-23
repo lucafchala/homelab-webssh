@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Bot, ClipboardList, MonitorUp, Shield, Trash2, UserPlus, Users } from 'lucide-preact';
 import { api } from '../api';
-import { confirmDialog, loadMe, me, promptDialog, toast } from '../state';
+import { attempt, confirmDialog, loadMe, me, promptDialog, toast } from '../state';
 import type { User } from '../types';
 import { classNames, formatDate, timeAgo } from '../util';
-import { Spinner, useAsync } from './common';
+import { LoadError, Spinner, useAsync } from './common';
 
 function UsersTab() {
-  const { data, reload } = useAsync(() => api.get<User[]>('/api/admin/users'), []);
+  const { data, error, reload } = useAsync(() => api.get<User[]>('/api/admin/users'), []);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
       await fn();
@@ -30,6 +30,7 @@ function UsersTab() {
     });
     if (r) await run(() => api.post('/api/admin/users', { username: r.username, password: r.password, role: r.role }), 'User created');
   };
+  if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return <Spinner />;
   return (
     <div class="col">
@@ -216,7 +217,8 @@ function AuditTab() {
 }
 
 function LiveTab() {
-  const { data, reload } = useAsync(() => api.get<{ id: string; username: string; hostName: string; createdAt: number; lastActivityAt: number; clients: number; recording: boolean; title: string }[]>('/api/admin/terminals'), []);
+  const { data, error, reload } = useAsync(() => api.get<{ id: string; username: string; hostName: string; createdAt: number; lastActivityAt: number; clients: number; recording: boolean; title: string }[]>('/api/admin/terminals'), []);
+  if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return <Spinner />;
   return (
     <div class="col">
@@ -233,8 +235,7 @@ function LiveTab() {
             class="danger sm"
             onClick={async () => {
               if (await confirmDialog({ title: `Terminate ${s.username}'s session on ${s.hostName}?`, danger: true, confirmText: 'Terminate' })) {
-                await api.del(`/api/admin/terminals/${s.id}`);
-                reload();
+                if (await attempt(() => api.del(`/api/admin/terminals/${s.id}`))) reload();
               }
             }}
           >
@@ -257,7 +258,7 @@ interface AdminSettings {
 }
 
 function SettingsTab() {
-  const { data, reload } = useAsync(() => api.get<AdminSettings>('/api/admin/settings'), []);
+  const { data, error, reload } = useAsync(() => api.get<AdminSettings>('/api/admin/settings'), []);
   const [ai, setAi] = useState<AdminSettings['settings']['ai'] & { apiKey?: string }>();
   const [general, setGeneral] = useState<{ recording: string; loginBanner: string; allowUserHosts: boolean }>();
   const [test, setTest] = useState<any>(null);
@@ -268,6 +269,7 @@ function SettingsTab() {
       setGeneral({ recording: data.settings.recording, loginBanner: data.settings.loginBanner, allowUserHosts: data.settings.allowUserHosts });
     }
   }, [data]);
+  if (error) return <LoadError error={error} retry={reload} />;
   if (!data || !ai || !general) return <Spinner />;
   const save = async (body: unknown) => {
     try {

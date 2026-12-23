@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/lucafchala/homelab-webssh/actions/workflows/ci.yml/badge.svg)](https://github.com/lucafchala/homelab-webssh/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen)
+![Node 22.13+](https://img.shields.io/badge/node-22.13%2B-brightgreen)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-100%25%20free-orange)
 
 A self-hosted, security-first web SSH console for your homelab. Open it on your own domain (e.g. `https://webssh.example.com`) on your laptop or phone and you get real terminals, a file manager, live host dashboards, Docker/systemd control, command help, and an optional AI assistant — without opening a single port on your router.

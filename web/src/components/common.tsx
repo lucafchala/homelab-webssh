@@ -344,6 +344,19 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   );
 }
 
+export function LoadError({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <div class="alert error">
+      {error}
+      <div class="row mt">
+        <button class="sm" onClick={retry}>
+          Retry
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
   const [nonce, setNonce] = useState(0);

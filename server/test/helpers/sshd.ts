@@ -20,6 +20,8 @@ export interface TestSshd {
   port: number;
   dir: string;
   authorizedKeys: string;
+  /** HOME of the commands run over this server */
+  home: string;
   user: string;
   stop(): void;
 }
@@ -32,6 +34,8 @@ export async function startSshd(): Promise<TestSshd> {
   execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', hostKey]);
   const authorizedKeys = path.join(dir, 'authorized_keys');
   fs.writeFileSync(authorizedKeys, '', { mode: 0o600 });
+  const home = path.join(dir, 'home');
+  fs.mkdirSync(home);
   const port = await freePort();
   const user = os.userInfo().username;
   try {
@@ -52,6 +56,8 @@ export async function startSshd(): Promise<TestSshd> {
     'KbdInteractiveAuthentication no',
     'UsePAM no',
     'PrintMotd no',
+    // Commands get a throwaway home: "install key on host" must not touch the real ~/.ssh of whoever runs the tests.
+    `SetEnv HOME=${home}`,
     `Subsystem sftp ${SFTP_SERVER ?? 'internal-sftp'}`,
     'LogLevel ERROR',
   ].join('\n');
@@ -77,6 +83,7 @@ export async function startSshd(): Promise<TestSshd> {
     port,
     dir,
     authorizedKeys,
+    home,
     user,
     stop: () => {
       proc.kill('SIGTERM');

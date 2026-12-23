@@ -11,7 +11,7 @@ import readline from 'node:readline';
 import { Writable } from 'node:stream';
 import { loadConfig } from './config.js';
 import { Db } from './db/index.js';
-import { Users } from './db/models.js';
+import { Passkeys, Users } from './db/models.js';
 import { checkPasswordPolicy, hashPassword } from './security/password.js';
 
 function askHidden(question: string): Promise<string> {
@@ -82,8 +82,8 @@ async function main() {
     }
     case 'unlock': {
       const u = need();
-      Users.update(db, u.id, { failed_attempts: 0, locked_until: null, disabled: 0 });
-      console.log('Unlocked.');
+      Users.update(db, u.id, { failed_attempts: 0, locked_until: null });
+      console.log(u.disabled ? 'Lockout cleared. The account is still disabled: enable it in Admin → Users.' : 'Unlocked.');
       break;
     }
     case 'revoke-sessions': {
@@ -94,7 +94,7 @@ async function main() {
     }
     case 'list-users': {
       for (const u of Users.list(db)) {
-        console.log(`${u.username.padEnd(24)} ${u.role.padEnd(6)} 2fa=${u.totp_enabled ? 'totp' : '-'} ${u.disabled ? 'DISABLED' : ''}`);
+        console.log(`${u.username.padEnd(24)} ${u.role.padEnd(6)} 2fa=${[u.totp_enabled ? 'totp' : '', Passkeys.count(db, u.id) ? 'passkey' : ''].filter(Boolean).join('+') || '-'} ${u.disabled ? 'DISABLED' : ''}`);
       }
       break;
     }

@@ -191,11 +191,20 @@ else echo @@unknown; fi`;
   app.post('/api/hosts/:id/power', pre, async (req) => {
     const h = host(req);
     const { action } = parse(z.object({ action: z.enum(['reboot', 'poweroff']) }), req.body);
-    const r = await run(req, h, `${h.username === 'root' ? '' : 'sudo -n '}systemctl ${action}`, { timeoutMs: 15_000 }).catch((e: HttpError) => {
-      // The connection often drops as the host goes down — that's success.
-      if (e.code === 'CONNECT_FAILED') return { code: 0, stderr: '' } as ExecResult;
-      throw e;
+    // Connect first: only a connection that drops after the command was sent means the host went down.
+    const lease = await ctx.ssh.lease(req.auth!.user.id, h.id).catch((err) => {
+      audit.write({ ...actor(req), action: `host.${action}`, target: h.name, success: false, details: { reason: 'could not connect' } });
+      throw sshHttpError(err);
     });
+    let r: Pick<ExecResult, 'code' | 'stderr'>;
+    try {
+      r = await ctx.ssh.exec(lease.conn, `${h.username === 'root' ? '' : 'sudo -n '}systemctl ${action}`, { timeoutMs: 15_000 });
+    } catch (err) {
+      if (!(err instanceof SshError && err.code === 'CONNECT_FAILED')) throw sshHttpError(err);
+      r = { code: 0, stderr: '' };
+    } finally {
+      lease.release();
+    }
     audit.write({ ...actor(req), action: `host.${action}`, target: h.name, success: r.code === 0 || r.code === null });
     if (r.code && r.code !== 0) throw badRequest(r.stderr.trim() || `${action} failed (passwordless sudo required)`);
     return { ok: true };

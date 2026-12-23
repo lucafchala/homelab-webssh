@@ -241,7 +241,7 @@ function SearchBar({ onClose }: { onClose: () => void }) {
   );
 }
 
-export const searchOpen = { value: false, set: (_: boolean) => {} };
+export const searchOpen = { set: (_: boolean) => {} };
 
 export function TerminalPage() {
   const [search, setSearch] = useState(false);

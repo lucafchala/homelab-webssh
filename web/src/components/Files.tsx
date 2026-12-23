@@ -402,7 +402,8 @@ export function EditorModal({ hostId, path, onClose }: { hostId: string; path: s
         content: r.content,
         filename: path,
         dark: document.documentElement.dataset.theme !== 'light',
-        onSave: () => void save(),
+        // Through the ref: this closure is from the first render, before the file had loaded.
+        onSave: () => void saveRef.current?.(),
         onChange: () => setDirty(true),
       });
       setDirty(false);

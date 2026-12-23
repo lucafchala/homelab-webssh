@@ -13,3 +13,6 @@ services:
   cloudflared:
     network_mode: host
     networks: !reset []
+  # WebSSH left the compose network, so "ollama" no longer resolves: use http://127.0.0.1:11434/v1 as the AI base URL.
+  ollama:
+    ports: ["127.0.0.1:11434:11434"]

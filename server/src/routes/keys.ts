@@ -78,10 +78,11 @@ export function registerKeyRoutes(app: FastifyInstance, ctx: AppContext, guards:
     const { id } = req.params as { id: string };
     const k = Keys.byId(db, id);
     if (!k || k.owner_id !== req.auth!.user.id) throw notFound();
-    const users = db.all<{ name: string }>('SELECT name FROM hosts WHERE key_id = ?', id);
+    const users = db.all<{ id: string; name: string }>('SELECT id, name FROM hosts WHERE key_id = ?', id);
     Keys.delete(db, req.auth!.user.id, id);
     // Hosts that used it fall back to asking for a password.
     db.run("UPDATE hosts SET auth_type = 'ask' WHERE key_id IS NULL AND auth_type = 'key'");
+    for (const u of users) ctx.ssh.closeHost(u.id);
     audit.write({ ...actor(req), action: 'key.delete', target: k.name, details: { affectedHosts: users.map((u) => u.name) } });
     return { ok: true, affectedHosts: users.map((u) => u.name) };
   });
@@ -104,13 +105,15 @@ export function registerKeyRoutes(app: FastifyInstance, ctx: AppContext, guards:
     const script =
       `umask 077; mkdir -p "$HOME/.ssh" && touch "$HOME/.ssh/authorized_keys" && ` +
       `chmod 700 "$HOME/.ssh" && chmod 600 "$HOME/.ssh/authorized_keys" && ` +
-      `(grep -qxF ${shq(line)} "$HOME/.ssh/authorized_keys" && echo already-present || (echo ${shq(line)} >> "$HOME/.ssh/authorized_keys" && echo installed))`;
+      // A last line without a newline would swallow the new key and break both.
+      `(grep -qxF ${shq(line)} "$HOME/.ssh/authorized_keys" && echo already-present || ([ -z "$(tail -c1 "$HOME/.ssh/authorized_keys")" ] || echo >> "$HOME/.ssh/authorized_keys"; echo ${shq(line)} >> "$HOME/.ssh/authorized_keys" && echo installed))`;
     const r = await ctx.ssh.run(user.id, host.id, script, { timeoutMs: 15_000 });
     const ok = r.code === 0;
     audit.write({ ...actor(req), action: 'key.install', target: `${k.name} → ${host.name}`, success: ok, details: { stderr: r.stderr.slice(0, 500) } });
     if (!ok) throw badRequest(`Could not install key: ${r.stderr.trim() || `exit code ${r.code}`}`);
     if (body.switchHost && host.owner_id === user.id) {
       Hosts.update(db, host.id, { auth_type: 'key', key_id: k.id, password_enc: null });
+      ctx.ssh.closeHost(host.id);
     }
     return { ok: true, result: r.stdout.trim(), switched: body.switchHost && host.owner_id === user.id };
   });

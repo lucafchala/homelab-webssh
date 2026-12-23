@@ -145,13 +145,20 @@ export function registerHostRoutes(app: FastifyInstance, ctx: AppContext, guards
     const input = parse(HostInput, req.body);
     validateRefs(input, existing.owner_id, existing.id);
     const row = toRow(input, req, existing);
-    if (existing.owner_id !== req.auth!.user.id) row.shared = existing.shared; // admins editing others' hosts keep sharing as is
+    const byOwner = existing.owner_id === req.auth!.user.id;
+    if (!byOwner) row.shared = existing.shared; // admins editing others' hosts keep sharing as is
+    const moved = existing.hostname !== input.hostname || existing.port !== input.port;
+    const rerouted = moved || existing.username !== input.username || existing.jump_host_id !== row.jump_host_id;
+    // The saved password was given for the old destination: someone else must not be able to send it to a new one.
+    const passwordCleared = !byOwner && rerouted && input.password === undefined && !!row.password_enc;
+    if (passwordCleared) row.password_enc = null;
     Hosts.update(db, existing.id, row);
-    if (existing.hostname !== input.hostname || existing.port !== input.port) {
-      Hosts.setHostKey(db, existing.id, null, null);
-    }
+    if (moved) Hosts.setHostKey(db, existing.id, null, null);
     ctx.ssh.closeHost(existing.id);
-    audit.write({ ...actor(req), action: 'host.update', target: input.name });
+    if (existing.shared && !row.shared) {
+      for (const s of ctx.terminals.listAll()) if (s.hostId === existing.id && s.userId !== existing.owner_id) ctx.terminals.close(s.id, 'Host is no longer shared');
+    }
+    audit.write({ ...actor(req), action: 'host.update', target: input.name, details: { ...(moved ? { hostKeyReset: true, hostname: input.hostname, port: input.port } : {}), ...(passwordCleared ? { passwordCleared: true } : {}) } });
     return publicHost(Hosts.byId(db, existing.id)!, req.auth!.user.id);
   });
 

@@ -165,6 +165,22 @@ test('file manager lists and edits files over SFTP', async ({ page }) => {
   await page.getByRole('button', { name: 'Files', exact: true }).first().click();
   await expect(page.getByText('Empty folder').or(page.locator('.file-row').first())).toBeVisible({ timeout: 15_000 });
   await shot(page, '07-files');
+
+  // Edit and save with the keyboard: Ctrl+S has to act on the file as loaded, not on the empty editor of the first render.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-e2e-edit-'));
+  const file = path.join(dir, 'notes.conf');
+  fs.writeFileSync(file, 'before\n');
+  fs.chmodSync(dir, 0o777); // the page signs in as another user
+  fs.chmodSync(file, 0o666);
+  await page.locator('.breadcrumbs button').first().click();
+  for (const name of [...dir.split('/').filter(Boolean)]) await page.locator('.file-row', { hasText: name }).getByRole('button', { name, exact: true }).click();
+  await page.locator('.file-row', { hasText: 'notes.conf' }).getByTitle('Edit', { exact: true }).click();
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('typed in the browser');
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(file, 'utf8')).toBe('before\ntyped in the browser');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('dialogs take the keyboard and Esc closes only the top one', async ({ page }) => {

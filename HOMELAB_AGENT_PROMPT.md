@@ -88,7 +88,7 @@ docker compose logs --tail=20 cloudflared     # expect "Registered tunnel connec
 - **Wake-on-LAN**: only if they want WoL buttons — switch to `docker-compose.hostnet.yml` and update the tunnel route to `http://localhost:8080` (re-run the setup script with `--service http://localhost:8080`).
 - **Backups**: add the cron entry from `docs/INSTALL.md` (`./deploy/backup.sh /opt/webssh-backups` nightly). Ask where backups should live (ideally a NAS or another disk).
 - **Auto-start on boot**: confirm the Docker service is enabled (`systemctl is-enabled docker`); containers use `restart: unless-stopped`.
-- **Host hardening suggestions** (report only; apply only with explicit consent, one host at a time, keeping a second session open): key-only SSH (`PasswordAuthentication no`) once keys work everywhere, unattended security updates, passwordless sudo limited to what the WebSSH dashboard needs (`/usr/bin/systemctl`, `/usr/bin/docker`, `/usr/bin/journalctl`) via `/etc/sudoers.d/`.
+- **Host hardening suggestions** (report only; apply only with explicit consent, one host at a time, keeping a second session open): key-only SSH (`PasswordAuthentication no`) once keys work everywhere, unattended security updates, passwordless sudo limited to what the WebSSH dashboard needs (`/usr/bin/systemctl`, `/usr/bin/docker`, `/usr/bin/journalctl`) via `/etc/sudoers.d/`. Editing files with sudo also needs `/usr/bin/stat`, `/usr/bin/cat` and `/usr/bin/tee`, which amounts to full root: say so before adding them.
 
 ### 8. Final report
 Print a concise summary:

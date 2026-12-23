@@ -36,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     --tunnel-name) TUNNEL_NAME="$2"; shift 2 ;;
     --zone) ZONE_NAME="$2"; shift 2 ;;
     --no-access) NO_ACCESS=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done

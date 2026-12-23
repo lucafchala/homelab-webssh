@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import type { Guards } from '../auth/guards.js';
@@ -9,7 +9,7 @@ import { KEY_SHEETS } from '../help/keys.js';
 import { resolveHelp } from '../help/search.js';
 import { fetchTldr } from '../help/tldr.js';
 import { SshError, shq } from '../ssh/manager.js';
-import { badRequest, HttpError, notFound, parse } from '../util/http.js';
+import { actor, badRequest, HttpError, notFound, parse } from '../util/http.js';
 
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}$/;
 
@@ -31,7 +31,7 @@ export function registerHelpRoutes(app: FastifyInstance, ctx: AppContext, guards
 
   app.get('/api/help/commands/:name', pre, async (req) => {
     const { name } = req.params as { name: string };
-    const cmd = COMMANDS.find((c) => c.name === decodeURIComponent(name));
+    const cmd = COMMANDS.find((c) => c.name === name);
     if (!cmd) throw notFound('No offline page for that command');
     return cmd;
   });
@@ -57,13 +57,13 @@ export function registerHelpRoutes(app: FastifyInstance, ctx: AppContext, guards
     return page;
   });
 
-  /** Read the man page (or --help output) for a command on the user's own host. */
-  app.get('/api/help/man/:hostId/:name', pre, async (req) => {
+  /** Read the man page (GET) or the --help output (POST: it runs the program) for a command on the user's own host. */
+  const manual = async (req: FastifyRequest, mode: 'man' | 'help') => {
     const { hostId, name } = req.params as { hostId: string; name: string };
-    const { mode } = parse(z.object({ mode: z.enum(['man', 'help']).default('man') }), req.query);
     if (!NAME.test(name)) throw badRequest('Invalid command name');
     const host = Hosts.accessible(ctx.db, req.auth!.user.id, hostId);
     if (!host) throw notFound('Host not found');
+    if (mode === 'help') ctx.audit.write({ ...actor(req), action: 'help.run', target: host.name, details: { command: `${name} --help` } });
     const n = shq(name);
     const cmd =
       mode === 'man'
@@ -79,5 +79,7 @@ export function registerHelpRoutes(app: FastifyInstance, ctx: AppContext, guards
       if (err instanceof SshError) throw new HttpError(err.code === 'NOT_FOUND' ? 404 : 409, err.message, err.code);
       throw err;
     }
-  });
+  };
+  app.get('/api/help/man/:hostId/:name', pre, (req) => manual(req, 'man'));
+  app.post('/api/help/man/:hostId/:name', pre, (req) => manual(req, 'help'));
 }

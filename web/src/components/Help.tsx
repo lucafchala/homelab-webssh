@@ -151,7 +151,8 @@ function ManView({ name, onBack }: { name: string; onBack: () => void }) {
   const load = (mode: 'man' | 'help') => {
     if (!hostId) return setState({ loading: false, error: 'Open a terminal to a host first — the manual is read from that host.', mode });
     setState({ loading: true, mode });
-    api.get<{ text: string }>(`/api/help/man/${hostId}/${encodeURIComponent(name)}?mode=${mode}`).then(
+    const url = `/api/help/man/${hostId}/${encodeURIComponent(name)}`;
+    (mode === 'man' ? api.get<{ text: string }>(url) : api.post<{ text: string }>(url)).then(
       (r) => setState({ loading: false, text: r.text, mode }),
       (err: Error) => setState({ loading: false, error: err.message, mode }),
     );

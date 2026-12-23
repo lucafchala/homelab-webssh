@@ -88,6 +88,17 @@ export interface Toast {
 }
 export const toasts = signal<Toast[]>([]);
 let toastId = 0;
+/** Run an action and show its error, if any, as a toast. True when it worked. */
+export async function attempt(fn: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await fn();
+    return true;
+  } catch (err) {
+    toast((err as Error).message, 'error');
+    return false;
+  }
+}
+
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000) {
   const id = ++toastId;
   toasts.value = [...toasts.value, { id, text, kind }];
