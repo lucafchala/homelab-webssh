@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { Braces, Edit3, Play, Plus, Search, Server, TerminalSquare, Trash2 } from 'lucide-preact';
 import { api } from '../api';
-import { confirmDialog, hosts, isAdmin, loadSnippets, promptDialog, snippets, toast } from '../state';
+import { attempt, confirmDialog, hosts, isAdmin, loadSnippets, promptDialog, snippets, toast } from '../state';
 import type { ExecResult, Snippet } from '../types';
 import { classNames, fillSnippet, snippetVars } from '../util';
 import { closeForm, CopyButton, Empty, Modal, NoMatch } from './common';
@@ -203,8 +203,10 @@ export function SnippetsPage() {
   const list = snippets.value.filter((s) => !q || `${s.name} ${s.command} ${s.description} ${s.tags.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
   const remove = async (s: Snippet) => {
     if (!(await confirmDialog({ title: `Delete "${s.name}"?`, danger: true, confirmText: 'Delete' }))) return;
-    await api.del(`/api/snippets/${s.id}`);
-    await loadSnippets();
+    await attempt(async () => {
+      await api.del(`/api/snippets/${s.id}`);
+      await loadSnippets();
+    });
   };
   return (
     <div class="page">

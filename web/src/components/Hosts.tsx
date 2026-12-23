@@ -473,7 +473,7 @@ export function HostFormModal() {
             Wake-on-LAN MAC
             <input value={f.macAddress} onInput={(e) => set({ macAddress: e.currentTarget.value })} placeholder="aa:bb:cc:dd:ee:ff" class="code" />
           </label>
-          <label>
+          <div class="field" role="group" aria-label="Color">
             Color
             <div class="row wrap" style={{ gap: '4px' }}>
               {COLORS.map((c) => (
@@ -490,7 +490,7 @@ export function HostFormModal() {
                 </button>
               ))}
             </div>
-          </label>
+          </div>
         </div>
 
         <label>

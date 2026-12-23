@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { startRegistration } from '@simplewebauthn/browser';
 import { Fingerprint, LogOut, Monitor, Palette, Settings, ShieldCheck, Trash2 } from 'lucide-preact';
 import { api, withReauth } from '../api';
-import { confirmDialog, loadMe, me, prefs, promptDialog, savePrefs, toast } from '../state';
+import { attempt, confirmDialog, loadMe, me, prefs, promptDialog, savePrefs, toast } from '../state';
 import type { UserPrefs } from '../types';
 import { applyPrefsToAll } from '../terminal/engine';
 import { TERMINAL_THEMES } from '../terminal/themes';
@@ -22,7 +22,7 @@ function Appearance() {
         <Palette size={16} /> Appearance & terminal
       </h3>
       <div class="form-grid">
-        <label>
+        <div class="field" role="group" aria-label="App theme">
           App theme
           <Segmented
             value={p.theme}
@@ -33,7 +33,7 @@ function Appearance() {
               { value: 'system', label: 'System' },
             ]}
           />
-        </label>
+        </div>
         <label>
           Terminal colours
           <select value={p.termTheme} onChange={(e) => set({ termTheme: e.currentTarget.value })}>
@@ -241,8 +241,7 @@ function Security() {
                 class="sm ghost icon"
                 title="Sign out this device"
                 onClick={async () => {
-                  await api.del(`/api/me/sessions/${s.id}`);
-                  sessions.reload();
+                  if (await attempt(() => api.del(`/api/me/sessions/${s.id}`))) sessions.reload();
                 }}
               >
                 <LogOut size={14} />

@@ -330,6 +330,19 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('SFTP: a file that is not UTF-8 is not opened for editing', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-latin-'));
+    try {
+      const read = (f: string) => c().get(`/api/sftp/${hostId}/read?path=${encodeURIComponent(path.join(dir, f))}`);
+      fs.writeFileSync(path.join(dir, 'latin1.conf'), Buffer.from([0x63, 0xe1, 0x0a])); // "cá" in latin-1
+      fs.writeFileSync(path.join(dir, 'utf8.conf'), 'cá ✓\n');
+      expect((await read('latin1.conf')).json).toMatchObject({ binary: true, content: '' });
+      expect((await read('utf8.conf')).json).toMatchObject({ binary: false, content: 'cá ✓\n' });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('SFTP save keeps symlinks and the file owner', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webssh-sftp-'));
     const real = path.join(dir, 'real', 'site.conf');
@@ -558,18 +571,109 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     expect(again.json.result).toBe('already-present');
   });
 
+  it('installing a key does not glue it to an unterminated last line', async () => {
+    const file = path.join(sshd.home, '.ssh', 'authorized_keys');
+    fs.writeFileSync(file, 'ssh-ed25519 AAAAold someone@else');
+    const k = await c().post('/api/keys/generate', { name: 'third', type: 'ed25519' });
+    expect((await c().post(`/api/keys/${k.json.id}/install`, { hostId, switchHost: false })).json.result).toBe('installed');
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    expect(lines[0]).toBe('ssh-ed25519 AAAAold someone@else');
+    expect(lines[1]).toMatch(/^ssh-ed25519 AAAA/);
+    expect(lines).toHaveLength(3);
+  });
+
+  it('a reboot that never reached the host is an error, not a success', async () => {
+    const h = await c().post('/api/hosts', { name: 'offline', hostname: '127.0.0.1', port: await freePort(), username: 'nobody', authType: 'key', keyId });
+    const r = await c().post(`/api/hosts/${h.json.id}/power`, { action: 'reboot' });
+    expect(r.status, r.text).toBeGreaterThanOrEqual(400);
+    const a = await c().get('/api/admin/audit?limit=20');
+    expect(a.json.find((e: any) => e.action === 'host.reboot')).toMatchObject({ target: 'offline', success: false });
+    await c().del(`/api/hosts/${h.json.id}`);
+  });
+
+  it('an admin who redirects someone else\'s host does not get their saved password sent there', async () => {
+    const u = await c().post('/api/admin/users', { username: 'owner', password: 'Another-Horse-Battery-7', role: 'user' });
+    const h = { name: 'theirs', hostname: '127.0.0.1', port: 22, username: 'root', authType: 'password' };
+    const id = (await c().post('/api/hosts', { ...h, password: 'their-secret' })).json.id;
+    ctx.db.run('UPDATE hosts SET owner_id = ?, shared = 1 WHERE id = ?', u.json.id, id);
+    const saved = () => !!ctx.db.get<{ password_enc: string | null }>('SELECT password_enc FROM hosts WHERE id = ?', id)!.password_enc;
+    try {
+      expect((await c().put(`/api/hosts/${id}`, { ...h, name: 'renamed' })).status).toBe(200);
+      expect(saved()).toBe(true);
+      expect((await c().put(`/api/hosts/${id}`, { ...h, hostname: '127.0.0.2' })).status).toBe(200);
+      expect(saved()).toBe(false);
+    } finally {
+      await c().del(`/api/hosts/${id}`);
+      await c().del(`/api/admin/users/${u.json.id}`);
+    }
+  });
+
+  it('un-sharing a host ends the other users\' terminals on it', async () => {
+    const u = await c().post('/api/admin/users', { username: 'guest', password: 'Another-Horse-Battery-7', role: 'user' });
+    const h = { name: 'lent', hostname: '127.0.0.1', port: sshd.port, username: sshd.user, authType: 'key', keyId };
+    const id = (await c().post('/api/hosts', { ...h, shared: true })).json.id;
+    try {
+      const fp = (await c().post(`/api/hosts/${id}/test`)).json.hostKey.fingerprint;
+      await c().post(`/api/hosts/${id}/test`, { trustFingerprint: fp });
+      const t = openTerminal(base, c());
+      await t.opened;
+      t.ws.send(JSON.stringify({ type: 'open', hostId: id, cols: 80, rows: 24 }));
+      await t.until(() => t.messages.some((m) => m.type === 'ready'));
+      const s = ctx.terminals.listAll().find((x) => x.hostId === id)!;
+      Object.assign(ctx.terminals.get(s.id)!, { userId: u.json.id }); // as if the guest had opened it
+      expect((await c().put(`/api/hosts/${id}`, { ...h, shared: false })).status).toBe(200);
+      await t.until(() => t.messages.some((m) => m.type === 'closed'));
+    } finally {
+      await c().del(`/api/hosts/${id}`);
+      await c().del(`/api/admin/users/${u.json.id}`);
+    }
+  });
+
+  it('deleting an account deletes its recordings from the disk', async () => {
+    const u = await c().post('/api/admin/users', { username: 'recorded', password: 'Another-Horse-Battery-7', role: 'user' });
+    const r = ctx.recorder.start({ userId: u.json.id, hostId, hostName: 'lab', sessionId: 's', cols: 80, rows: 24, title: 't' });
+    r.end();
+    await vi.waitFor(() => expect(ctx.db.get<{ ended_at: number | null }>('SELECT ended_at FROM recordings WHERE id = ?', r.id)!.ended_at).toBeTruthy());
+    expect(fs.existsSync(ctx.recorder.file(r.id))).toBe(true);
+    await c().del(`/api/admin/users/${u.json.id}`);
+    expect(fs.existsSync(ctx.recorder.file(r.id))).toBe(false);
+  });
+
+  it('a saved AI key does not follow the assistant to another address', async () => {
+    const put = (ai: unknown) => c().put('/api/admin/settings', { ai });
+    await put({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-saved' });
+    await put({ maxTokens: 4096 });
+    expect(ctx.settings.ai()?.apiKey).toBe('sk-saved');
+    await put({ baseUrl: 'https://elsewhere.example/v1' });
+    expect(ctx.settings.ai()?.apiKey).toBeUndefined();
+    const cfg = ctx.config.ai as { provider: string; apiKey?: string; baseUrl?: string };
+    const before = { ...cfg };
+    Object.assign(cfg, { provider: 'openai', apiKey: 'sk-env', baseUrl: undefined });
+    try {
+      expect(ctx.settings.ai()?.apiKey).toBeUndefined(); // the key from .env stays with its own address
+      await put({ baseUrl: 'https://api.openai.com/v1' });
+      expect(ctx.settings.ai()?.apiKey).toBe('sk-env');
+    } finally {
+      Object.assign(cfg, before);
+      await put({ provider: 'none', baseUrl: '' });
+    }
+  });
+
   it('serves the local-first help', async () => {
     const r = await c().get('/api/help/search?q=' + encodeURIComponent('what is using port 443'));
     expect(r.json.confidence).toBe('high');
     expect(r.json.recipes[0].id).toBe('port-in-use');
     const man = await c().get(`/api/help/man/${hostId}/ls`);
     expect([200, 404]).toContain(man.status); // man pages may not be installed in CI images
+    // --help runs the program, so it is a POST and is audited.
+    const help = await c().post(`/api/help/man/${hostId}/ls`);
+    expect(help.json.text).toMatch(/usage/i);
   });
 
   it('writes an audit trail', async () => {
     const a = await c().get('/api/admin/audit?limit=500');
     const actions = new Set(a.json.map((e: any) => e.action));
-    for (const x of ['auth.setup', 'auth.login', 'auth.totp_enable', 'host.create', 'ssh.hostkey_trust', 'terminal.open', 'terminal.close', 'exec.user', 'sftp.upload', 'sftp.write', 'ssh.hostkey_mismatch']) {
+    for (const x of ['auth.setup', 'auth.login', 'auth.totp_enable', 'host.create', 'ssh.hostkey_trust', 'terminal.open', 'terminal.close', 'exec.user', 'sftp.upload', 'sftp.write', 'sftp.read', 'help.run', 'ssh.hostkey_mismatch']) {
       expect(actions, x).toContain(x);
     }
     expect(a.json.some((e: any) => e.action === 'auth.login' && !e.success)).toBe(true);
@@ -578,8 +682,15 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
   it('never returns secrets', async () => {
     const hosts = await c().get('/api/hosts');
     const keys = await c().get('/api/keys');
-    const blob = JSON.stringify([hosts.json, keys.json]);
-    expect(blob).not.toMatch(/PRIVATE KEY|password_enc|private_key_enc|v1:/);
+    await c().put('/api/admin/settings', { ai: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-never-shown' } });
+    const pw = await c().post('/api/hosts', { name: 'with-password', hostname: '127.0.0.1', port: 22, username: 'root', authType: 'password', password: 'never-shown-either' });
+    const rest = await Promise.all(['/api/hosts', '/api/me', '/api/admin/settings', '/api/admin/users', '/api/admin/audit?limit=500', '/api/recordings', '/api/snippets'].map((u) => c().get(u)));
+    for (const r of rest) expect(r.status).toBe(200);
+    const blob = JSON.stringify([hosts.json, keys.json, pw.json, ...rest.map((r) => r.json)]);
+    expect(blob).not.toMatch(/PRIVATE KEY|password_enc|private_key_enc|password_hash|totp_secret|apiKeyEnc|v1:|never-shown/);
+    expect(blob).not.toContain(totpSecret);
+    await c().del(`/api/hosts/${pw.json.id}`);
+    await c().put('/api/admin/settings', { ai: { provider: 'none', baseUrl: '', apiKey: '' } });
     const raw = ctx.db.get<{ private_key_enc: string }>('SELECT private_key_enc FROM ssh_keys LIMIT 1');
     expect(raw?.private_key_enc.startsWith('v1:')).toBe(true);
   });
@@ -598,6 +709,24 @@ describe.skipIf(!SSHD)('integration: real sshd', () => {
     expect((await thief.post('/api/auth/mfa/totp', { code: totp(totpSecret) })).status).toBe(423);
     expect((await thief.post('/api/auth/login', { username: 'admin', password: PASSWORD })).status).toBe(423);
     ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+  });
+
+  it('wrong passwords inside a session count towards the lockout too', async () => {
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+    for (let i = 0; i < 5; i++) expect((await c().post('/api/me/totp/disable', { password: `wrong-${i}` })).status).toBe(401);
+    expect((await c().post('/api/me/recovery-codes', { password: PASSWORD })).status).toBe(423);
+    const a = await c().get('/api/admin/audit?limit=20');
+    expect(a.json.filter((e: any) => e.action === 'auth.totp_disable' && !e.success).length).toBeGreaterThanOrEqual(5);
+    ctx.db.run('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+    ctx.ipThrottle.reset('127.0.0.1');
+  });
+
+  it('a username that does not exist locks like a real one', async () => {
+    const other = new Client(base);
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await other.post('/api/auth/login', { username: 'Nobody-Here', password: 'wrong-password' })).status);
+    expect(codes).toEqual([401, 401, 401, 401, 401, 423]);
+    ctx.ipThrottle.reset('127.0.0.1');
   });
 
   it('locks an account after repeated failures', async () => {

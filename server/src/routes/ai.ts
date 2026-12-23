@@ -56,7 +56,8 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext, guards: 
     );
 
     const controller = new AbortController();
-    req.raw.on('close', () => controller.abort());
+    // The response, not the request: the request already ended when its body was read, so it never says the client left.
+    reply.raw.on('close', () => controller.abort());
     reply.hijack();
     reply.raw.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',

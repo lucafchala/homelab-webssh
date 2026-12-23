@@ -3,9 +3,9 @@ import { Download, Pause, Play, Trash2, Video } from 'lucide-preact';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { api } from '../api';
-import { confirmDialog, isAdmin, me, prefs } from '../state';
+import { attempt, confirmDialog, isAdmin, me, prefs } from '../state';
 import { formatBytes, formatDate, formatDuration } from '../util';
-import { Empty, Modal, Spinner, useAsync } from './common';
+import { Empty, LoadError, Modal, Spinner, useAsync } from './common';
 import { getTheme } from '../terminal/themes';
 
 interface Rec {
@@ -29,6 +29,8 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [speed, setSpeed] = useState(1);
+  /** Counts seeks, so the player schedules its next event again after one. */
+  const [seeks, setSeeks] = useState(0);
   const [duration, setDuration] = useState(0);
   const state = useRef({ idx: 0, t: 0, timer: 0 as unknown as ReturnType<typeof setTimeout> });
 
@@ -72,6 +74,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
     state.current.idx = i;
     state.current.t = t;
     setPos(t);
+    setSeeks((n) => n + 1);
   };
 
   useEffect(() => {
@@ -99,7 +102,7 @@ function Player({ rec, onClose }: { rec: Rec; onClose: () => void }) {
     };
     step();
     return () => clearTimeout(state.current.timer);
-  }, [loaded, playing, speed]);
+  }, [loaded, playing, speed, seeks]);
 
   return (
     <Modal
@@ -138,8 +141,7 @@ export function RecordingsPage() {
   const [playing, setPlaying] = useState<Rec | null>(null);
   const remove = async (r: Rec) => {
     if (!(await confirmDialog({ title: 'Delete recording?', danger: true, confirmText: 'Delete' }))) return;
-    await api.del(`/api/recordings/${r.id}`);
-    reload();
+    if (await attempt(() => api.del(`/api/recordings/${r.id}`))) reload();
   };
   return (
     <div class="page">
@@ -157,16 +159,7 @@ export function RecordingsPage() {
         Recording mode: <b>{me.value?.features.recording}</b>. {me.value?.features.recording === 'per-host' && 'Enable "Record terminal sessions" on a host to record it.'} Only terminal output is recorded (asciicast v2 — also playable with asciinema).
       </p>
       {loading && <Spinner />}
-      {error && (
-        <div class="alert error">
-          {error}
-          <div class="row mt">
-            <button class="sm" onClick={reload}>
-              Retry
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <LoadError error={error} retry={reload} />}
       {data && !data.length && <Empty icon={<Video size={40} />} title="No recordings yet" />}
       {data && data.length > 0 && (
         <div class="table-wrap">

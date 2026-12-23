@@ -25,6 +25,17 @@ All notable changes to this project are documented here. The format follows [Kee
 - An error on a connection's SFTP channel no longer stops the server, with every open terminal.
 - Editing a host (or resetting its key) while a connection to it is waiting for an answer stops that attempt. Accepting the key then pinned the old machine's key on the new address.
 - **Running sessions** can be opened on a phone, as the guide says, and are also listed when no terminal is open.
+- File editor: Ctrl/⌘+S saves what is on screen (it did nothing on a file just opened). A file that is not UTF-8, such as latin-1, is no longer opened as text, because saving it corrupted every accented character.
+- Reboot / Shut down says when the host could not be reached instead of reporting success.
+- Installing a key on a host whose `authorized_keys` does not end in a new line no longer joins the two keys, which broke both.
+- Stopping an AI answer, or closing its tab, stops the request to the provider (it kept running and being paid for).
+- *Restart* on a terminal ends the old shell instead of leaving it running in the background; after seeking in a recording, playback continues from there.
+- Command examples from tldr-pages are asked for again after a network failure (it was remembered for a day as "no page").
+- `cli unlock` no longer re-enables a disabled account; `list-users` shows passkeys.
+- Installing the app (PWA) works behind Cloudflare Access; the offline copy is renewed with each version and never holds an error or sign-in page.
+- Failures when deleting or renaming keys, snippets, recordings, devices and terminals are shown; Admin pages have a Retry button.
+- `deploy/backup.sh` fails when the backup fails: it left a truncated file that also pushed good ones out of the 14 kept. Recordings no longer pass through the container's memory.
+- The fail2ban filter matches Docker's log format.
 
 ### Changed
 - Shorter pages on a phone: the page name is shown once, the dashboard tiles sit two per row, and page tools share a line. Files can be renamed and given new permissions from a phone (select one).
@@ -34,12 +45,20 @@ All notable changes to this project are documented here. The format follows [Kee
 - Clearer messages: a refused, unreachable or unknown host says what to check instead of `connect ECONNREFUSED`; a missing hostname or username is explained in the form; a filter that matches nothing says so (Files used to call the folder empty).
 - Changing a user's role or disabling an account asks first. Key type and user role are chosen from a list (a typo silently became Ed25519 / user).
 - Audit log details open in full with a click or tap.
-- Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.9, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
+- Dependencies: Preact 11, Vite 8, TypeScript 7, Vitest 5.1, @fastify/static 11, Anthropic SDK 0.135, Fastify 5.12.10, zod 4.6.7, jose 6.2.13; GitHub Actions on their current majors. Numeric inline styles now spell out `px`, because Preact 11 stopped adding it. `@types/node` stays on 22, matching the runtime.
 
 ### Security
 - Disabling or deleting an account also closes its SSH connections, including the ones still being made, and not only its terminals.
 - Patched transitive advisories in `ws` (high), `fast-uri`, `ip-address` and `semver`.
 - Command risk classifier: options hidden by shell quoting or expansion (`find . "-delete"`, `sort "-o" f`), GNU abbreviations (`--outp=f`) and a few options that write files or run programs (`less -o`, `man -P`, `journalctl --cursor-file`…) no longer count as read-only, so *auto-run read-only* always asks for them. `rm "-rf" /` is now dangerous.
+- Command risk classifier rewritten to read a command as the shell does: comments, line continuations, here-documents, `sudo` by its full path, `xargs`, `watch`, and what is inside `sh -c '…'`. Options it doesn't know are never read-only.
+- Terminal output sent to the assistant can't close its own envelope with a nested or oddly spaced tag.
+- Wrong passwords typed inside a session (turning off 2FA, new recovery codes, changing the password) count towards the lockout and are audited. Unknown usernames lock like real ones, so the answer no longer tells which accounts exist.
+- Saved secrets stay with what they were saved for: the AI key is cleared when the provider or address changes (the one in `.env` only goes to its own address), and a host's password is cleared when an admin points someone else's host to another machine or user.
+- Un-sharing a host closes the other users' terminals on it; deleting a key, or switching a host to another one, closes the connections made with it. Deleting an account deletes its recordings from the disk.
+- Audit log: opening a file, updating a snippet, watching someone else's recording, running `--help` on a host, un-pinning a host key by editing the host, and deletions that fail halfway.
+- The file manager refuses to delete the home directory, or anything above it, under any spelling.
+- Release images are only published after the full test suite passes. The tunnel token is no longer visible inside the WebSSH container.
 - Wrong 2FA codes now lock the account. Entering the right password cleared the failure counters, so someone who had the password could guess codes without ever reaching the lockout; an existing lock now also applies to the second step.
 
 ## [1.0.0] — 2026-10-02

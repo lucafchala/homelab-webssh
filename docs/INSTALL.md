@@ -85,7 +85,7 @@ Tips:
 - To manage the Docker host itself, add a host with hostname `host.docker.internal`.
 - Machines behind another box: set that box as the **Jump host**.
 - Have a `~/.ssh/config`? *Hosts → Import ~/.ssh/config*.
-- For admin buttons (services, sudo file edits, reboot) as a non-root user, tick **Use passwordless sudo** and allow it on the server (Help panel → *"passwordless sudo"*).
+- For admin buttons (services, sudo file edits, reboot) as a non-root user, tick **Use passwordless sudo** and allow it on the server (Help panel → *"passwordless sudo"*). The commands used are `systemctl`, `docker`, `journalctl` and, for editing files with sudo, `stat`, `cat` and `tee`. Being allowed to `tee` any file as root is the same as being root, so leave those three out unless you want that.
 
 ## 7. Install the app on your phone
 
@@ -115,7 +115,7 @@ Docker's bridge network can't broadcast on your LAN. To use WoL buttons:
 docker compose -f docker-compose.yml -f docker-compose.hostnet.yml up -d
 ```
 
-Then change the tunnel route's service to `http://localhost:8080` (Cloudflare dashboard → Tunnels → your tunnel → Public hostnames, or re-run the setup script with `--service http://localhost:8080`).
+Then change the tunnel route's service to `http://localhost:8080` (Cloudflare dashboard → Tunnels → your tunnel → Public hostnames, or re-run the setup script with `--service http://localhost:8080`). If you use the bundled Ollama, its base URL becomes `http://127.0.0.1:11434/v1`.
 
 ## Prebuilt image (optional)
 
@@ -148,16 +148,18 @@ Database migrations run automatically on start.
 ( crontab -l 2>/dev/null; echo "15 3 * * * cd /opt/webssh && ./deploy/backup.sh /opt/webssh-backups >/dev/null 2>&1" ) | crontab -
 ```
 
-Also keep a copy of `.env`, which holds `MASTER_KEY`, somewhere safe.
+Also keep a copy of `.env`, which holds `MASTER_KEY`, somewhere safe. Without `MASTER_KEY` in `.env`, the key is in the volume (`/data/master.key`) and the backup leaves it out on purpose: copy it apart with `docker exec webssh cat /data/master.key`.
 
 **Restore:**
 
 ```bash
 docker compose down
 docker run --rm -v webssh_webssh-data:/data -v /opt/webssh-backups:/b alpine \
-  sh -c 'rm -rf /data/* && tar -xzf /b/webssh-YYYYMMDD-HHMMSS.tar.gz -C /data && chown -R 1000:1000 /data'
+  sh -c 'tar -tzf /b/webssh-YYYYMMDD-HHMMSS.tar.gz >/dev/null && rm -rf /data/webssh.db* /data/recordings && tar -xzf /b/webssh-YYYYMMDD-HHMMSS.tar.gz -C /data && chown -R 1000:1000 /data'
 docker compose up -d
 ```
+
+This keeps `/data/master.key`, if there is one: the restored secrets can't be read without it.
 
 ## Break-glass (locked out?)
 
@@ -175,7 +177,7 @@ docker exec -it webssh node server/dist/cli.js create-admin <username>
 
 ```bash
 sudo useradd --system --home /var/lib/webssh --shell /usr/sbin/nologin webssh
-# Node.js 22+ required (https://nodejs.org or your distro / nodesource)
+# Node.js 22.13+ required (https://nodejs.org or your distro / nodesource)
 cd /opt/webssh && npm ci && npm run build && npm prune --omit=dev
 sudo mkdir -p /etc/webssh && sudo cp .env /etc/webssh/webssh.env && sudo chmod 600 /etc/webssh/webssh.env
 sudo cp deploy/systemd/webssh.service /etc/systemd/system/

@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import path from 'node:path/posix';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -104,12 +105,18 @@ async function discard(s: SFTPWrapper, r: Replacement): Promise<void> {
 
 function sftpError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
-  if (err instanceof SshError) return new HttpError(err.code === 'NOT_FOUND' ? 404 : 502, err.message, err.code);
+  if (err instanceof SshError) return new HttpError(err.code === 'NOT_FOUND' ? 404 : err.code === 'HOST_KEY_UNKNOWN' || err.code === 'AUTH_FAILED' ? 409 : 502, err.message, err.code);
   const e = err as { code?: number; message?: string };
   // SFTP status codes: 2 = no such file, 3 = permission denied, 4 = failure
   if (e.code === 2) return new HttpError(404, 'No such file or directory', 'ENOENT');
   if (e.code === 3) return new HttpError(403, 'Permission denied', 'EACCES');
   return new HttpError(500, e.message || 'SFTP operation failed');
+}
+
+/** "/", the home directory (relative paths start there) and anything above it, in any spelling. */
+export function isProtectedPath(target: string): boolean {
+  const norm = path.normalize(target).replace(/\/+$/, '') || '/'; // normalize() keeps a trailing slash
+  return norm === '/' || norm === '.' || norm === '..' || norm.startsWith('../');
 }
 
 export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards: Guards) {
@@ -317,13 +324,18 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
         const nl = r.stdout.indexOf('\n');
         const content = r.stdout.slice(nl + 1);
         if (r.truncated) throw new HttpError(413, 'File too large for the editor (max 5 MB)');
-        return { path: q.path, content, mtime: Number(r.stdout.slice(0, nl)), size: Buffer.byteLength(content), binary: content.includes('\0') };
+        audit.write({ ...actor(req), action: 'sftp.read', target: `${host.name}:${q.path}`, details: { sudo: true } });
+        // Output arrives already decoded: U+FFFD marks bytes that were not UTF-8 and would be lost on save.
+        const binary = /[\0\uFFFD]/.test(content);
+        return { path: q.path, content: binary ? '' : content, mtime: Number(r.stdout.slice(0, nl)), size: Buffer.byteLength(content), binary };
       }
       const st = await p.stat(sftp, q.path);
       if (typeOf(st.mode) !== 'file') throw badRequest('Not a regular file');
       if (st.size > MAX_EDIT_BYTES) throw new HttpError(413, 'File too large for the editor (max 5 MB) — download it instead');
       const buf = await p.readFile(sftp, q.path);
-      const binary = buf.subarray(0, 8192).includes(0);
+      // Anything that is not UTF-8 (latin-1, for one) would be corrupted by opening and saving it.
+      const binary = buf.subarray(0, 8192).includes(0) || !isUtf8(buf);
+      audit.write({ ...actor(req), action: 'sftp.read', target: `${host.name}:${q.path}` });
       return { path: q.path, content: binary ? '' : buf.toString('utf8'), mtime: st.mtime, size: st.size, mode: st.mode & 0o7777, binary };
     });
   });
@@ -431,10 +443,7 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
 
   app.post('/api/sftp/:hostId/delete', pre, async (req) => {
     const body = parse(z.object({ paths: z.array(PathStr).min(1).max(500), recursive: z.boolean().default(false) }), req.body);
-    for (const target of body.paths) {
-      const norm = path.normalize(target);
-      if (norm === '/' || norm === '.' || norm === '..') throw badRequest('Refusing to delete that path');
-    }
+    if (body.paths.some(isProtectedPath)) throw badRequest('Refusing to delete that path');
     return withSftp(req, async (sftp, host) => {
       let count = 0;
       const removeTree = async (target: string, depth: number): Promise<void> => {
@@ -453,8 +462,14 @@ export function registerSftpRoutes(app: FastifyInstance, ctx: AppContext, guards
         count++;
         if (count > 100_000) throw badRequest('Too many files');
       };
-      for (const target of body.paths) await removeTree(target, 0);
-      audit.write({ ...actor(req), action: 'sftp.delete', target: `${host.name}:${body.paths.join(', ').slice(0, 500)}`, details: { recursive: body.recursive, count } });
+      let done = false;
+      try {
+        for (const target of body.paths) await removeTree(target, 0);
+        done = true;
+      } finally {
+        // A deletion that fails halfway has already deleted something.
+        audit.write({ ...actor(req), action: 'sftp.delete', target: `${host.name}:${body.paths.join(', ').slice(0, 500)}`, success: done, details: { recursive: body.recursive, count } });
+      }
       return { ok: true, count };
     });
   });

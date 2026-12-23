@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Download, KeyRound, Plus, Trash2, Upload } from 'lucide-preact';
 import { api } from '../api';
-import { confirmDialog, hosts, keys, loadHosts, loadKeys, promptDialog, toast } from '../state';
+import { attempt, confirmDialog, hosts, keys, loadHosts, loadKeys, promptDialog, toast } from '../state';
 import type { SshKey } from '../types';
 import { formatDate, pressable } from '../util';
 import { closeForm, CopyButton, Empty, Modal } from './common';
@@ -120,14 +120,18 @@ export function KeysPage() {
   const remove = async (k: SshKey) => {
     const users = hosts.value.filter((h) => h.keyId === k.id).map((h) => h.name);
     if (!(await confirmDialog({ title: `Delete key "${k.name}"?`, message: users.length ? `Used by: ${users.join(', ')}. Those hosts will ask for a password instead.` : undefined, danger: true, confirmText: 'Delete' }))) return;
-    await api.del(`/api/keys/${k.id}`);
-    await Promise.all([loadKeys(), loadHosts()]);
+    await attempt(async () => {
+      await api.del(`/api/keys/${k.id}`);
+      await Promise.all([loadKeys(), loadHosts()]);
+    });
   };
   const rename = async (k: SshKey) => {
     const r = await promptDialog({ title: 'Rename key', fields: [{ name: 'name', label: 'Name', value: k.name, required: true }] });
     if (r) {
-      await api.patch(`/api/keys/${k.id}`, { name: r.name });
-      await loadKeys();
+      await attempt(async () => {
+        await api.patch(`/api/keys/${k.id}`, { name: r.name });
+        await loadKeys();
+      });
     }
   };
   return (

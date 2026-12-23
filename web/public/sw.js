@@ -1,6 +1,7 @@
 // Minimal service worker: makes WebSSH installable and loads the shell fast.
 // It never caches API responses, terminal traffic or anything authenticated.
-const CACHE = 'webssh-shell-v1';
+// The build replaces "dev" with a hash of its files, so each version drops the previous one's cache.
+const CACHE = 'webssh-shell-dev';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'])).then(() => self.skipWaiting()));
@@ -38,8 +39,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copy));
+          // Not an error page or a Cloudflare Access redirect: offline it would come back as the app.
+          if (res.ok && !res.redirected) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy));
+          }
           return res;
         })
         .catch(() => caches.match('/')),

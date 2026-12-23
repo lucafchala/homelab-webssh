@@ -160,6 +160,10 @@ export class Recorder {
     fs.rmSync(this.file(id), { force: true });
   }
 
+  deleteAllOf(userId: string) {
+    for (const r of this.db.all<{ id: string }>('SELECT id FROM recordings WHERE user_id = ?', userId)) this.delete(r.id);
+  }
+
   prune(retentionDays: number): number {
     if (retentionDays <= 0) return 0;
     const cutoff = Date.now() - retentionDays * 86400_000;
