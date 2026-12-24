@@ -103,6 +103,7 @@ Anthropic assistant turns are echoed back **unchanged** (`raw.content`, includin
 |---|---|
 | `server/test/security.test.ts` | Vault, scrypt, RFC TOTP vectors, CIDR, throttles, sessions, config |
 | `server/test/logic.test.ts` | Risk classifier (cases), stats/docker/systemd parsers, ssh-config import, WOL, keys, help resolver + dataset integrity, tldr, AI message conversion, recordings (write error, restart), terminal closed while opening |
+| `server/test/permissions.test.ts` | No SSH server: every route (read from the source) is refused signed out, half signed in, without CSRF, without 2FA or to non-admins; users kept out of each other's hosts, keys, terminals, recordings and sign-ins; IP allowlist, Cloudflare Access, target allowlist; session lifetimes; last admin |
 | `server/test/integration.test.ts` | Spins up a real `sshd` + the app: setup, 2FA, CSRF/origin, TOTP login, keys, host-key TOFU + mismatch, stats, exec gating, terminal over WebSocket incl. detach/re-attach, recordings, SFTP (upload/edit/conflict/download/tar/delete), key install, audit trail, secret hygiene, lockout (password and 2FA), interrupted uploads, sudo saves, host edited with a terminal open or while connecting, prompts while another attempt is connecting, exec timeout, dead terminal clients |
 | `server/test/webkeys.test.ts` | Key bar sticky modifiers (`web/src/terminal/keys.ts`) |
 | `server/test/ai.test.ts` | Mock Anthropic + OpenAI-compatible servers: streaming, thinking, tool calls + risk, raw block round-trip, request shape |

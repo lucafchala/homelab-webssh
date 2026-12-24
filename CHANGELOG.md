@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Fixed
+- Generating an ed25519 key no longer fails about once in 256 tries with an internal error (the SSH library produced a malformed key; another one is now generated).
 - AI assistant: a connection that drops in the middle of an answer says so, instead of showing a bare API error.
 - Mobile key bar: Ctrl/Alt now also modify the bar's own keys (arrows, Home/End, PgUp/PgDn, Del, F1–F12, Tab) instead of staying armed and hijacking the next typed letter; added a **Shift** key (Shift+Tab = back-tab); modifier buttons expose `aria-pressed`.
 - File manager: the "Empty folder" message spans the whole table again instead of being squeezed into the first column.
