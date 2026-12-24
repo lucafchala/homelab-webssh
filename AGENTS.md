@@ -74,7 +74,7 @@ docs/                  install, user guide, Cloudflare, architecture
 
 **A new API route**
 1. Add it to the right `server/src/routes/<area>.ts` with a guard, zod validation, ownership checks, audit entry.
-2. Add a test in `server/test/` (integration test if it touches SSH — the sshd helper makes this easy).
+2. Add a test in `server/test/` (integration test if it touches SSH — the sshd helper makes this easy). `permissions.test.ts` reads the route list from `routes/*.ts`: a new unauthenticated route must be added to its `PUBLIC` list on purpose, and a new `/api/hosts/:id/…` or `/api/sftp/:hostId/…` route is checked for ownership by itself.
 3. Call it from the UI via `api.get/post/...` in `web/src/api.ts`.
 
 **A new setting**

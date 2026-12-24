@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import ssh2 from 'ssh2';
+import { describe, expect, it, vi } from 'vitest';
 import { classifyCommand, splitCommand } from '../src/ai/safety.js';
 import { parseDockerPs, parseStats, parseSystemdUnits } from '../src/ssh/stats.js';
 import { magicPacket, parseSshConfig } from '../src/routes/hosts.js';
@@ -298,6 +299,16 @@ describe('ssh keys', () => {
     const blob = Buffer.from(k.publicKey.split(' ')[1], 'base64');
     expect(keyTypeFromBlob(blob)).toBe('ssh-ed25519');
     expect(fingerprintBlob(blob)).toBe(k.fingerprint);
+  });
+
+  it('generates another key when ssh2 returns a malformed one, and gives up if it always does', () => {
+    const spy = vi.spyOn(ssh2.utils, 'generateKeyPairSync').mockReturnValueOnce({ private: 'malformed', public: 'malformed' } as never);
+    const k = generateKey('ed25519', 'x');
+    expect(inspectPrivateKey(k.privateKey).fingerprint).toBe(k.fingerprint);
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockReturnValue({ private: 'malformed', public: 'malformed' } as never);
+    expect(() => generateKey('ed25519', 'x')).toThrow(/invalid private key/i);
+    spy.mockRestore();
   });
 
   it('rejects public keys and junk', () => {

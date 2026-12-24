@@ -23,14 +23,23 @@ function sanitizeComment(c: string): string {
 
 export function generateKey(type: GeneratedKeyType, comment: string): { privateKey: string; publicKey: string; fingerprint: string; type: string } {
   const c = sanitizeComment(comment);
-  const pair =
-    type === 'rsa'
-      ? utils.generateKeyPairSync('rsa', { bits: 4096, comment: c })
-      : type === 'ecdsa'
-        ? utils.generateKeyPairSync('ecdsa', { bits: 256, comment: c })
-        : utils.generateKeyPairSync('ed25519', { comment: c });
-  const info = inspectPrivateKey(pair.private);
-  return { privateKey: pair.private, publicKey: pair.public.trim(), fingerprint: info.fingerprint, type: info.type };
+  for (let attempt = 1; ; attempt++) {
+    const pair =
+      type === 'rsa'
+        ? utils.generateKeyPairSync('rsa', { bits: 4096, comment: c })
+        : type === 'ecdsa'
+          ? utils.generateKeyPairSync('ecdsa', { bits: 256, comment: c })
+          : utils.generateKeyPairSync('ed25519', { comment: c });
+    let info;
+    try {
+      info = inspectPrivateKey(pair.private);
+    } catch (err) {
+      // ssh2 drops leading zero bytes from an ed25519 public key, so about 1 key in 256 comes out malformed.
+      if (attempt < 5) continue;
+      throw err;
+    }
+    return { privateKey: pair.private, publicKey: pair.public.trim(), fingerprint: info.fingerprint, type: info.type };
+  }
 }
 
 /** Validate a private key (optionally encrypted) and derive its public half. */
